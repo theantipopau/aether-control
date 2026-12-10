@@ -1,3 +1,4 @@
+using AetherControl.Core.Charts;
 using AetherControl.Core.Enums;
 using AetherControl.Core.Interfaces;
 using AetherControl.Core.Models;
@@ -20,7 +21,9 @@ public sealed partial class HistoryViewModel : ObservableObject, IDisposable
 
     [ObservableProperty] private MetricKind selectedMetric = MetricKind.CpuTemperature;
     [ObservableProperty] private HistoryResolution selectedResolution = HistoryResolution.Daily;
-    [ObservableProperty] private IReadOnlyList<Point> chartPoints = [];
+    // One list per unbroken run of samples. The repository bucket size decides where a hole is a
+    // hole, so it is passed through to HistoryChart rather than guessed from the points.
+    [ObservableProperty] private IReadOnlyList<IReadOnlyList<Point>> chartSegments = [];
     [ObservableProperty] private string summary = "No data loaded yet.";
 
     public IReadOnlyList<MetricKind> AvailableMetrics { get; } =
@@ -78,19 +81,23 @@ public sealed partial class HistoryViewModel : ObservableObject, IDisposable
 
         if (samples.Count == 0)
         {
-            ChartPoints = [];
+            ChartSegments = [];
             Summary = "No samples for this metric and range yet.";
             return;
         }
 
         var min = samples.Min(s => s.Value);
         var max = samples.Max(s => s.Value);
-        var range = Math.Max(max - min, 0.0001);
 
-        ChartPoints = samples
-            .Select((s, i) => new Point(
-                samples.Count <= 1 ? 0 : i / (double)(samples.Count - 1),
-                1 - (s.Value - min) / range))
+        // Matches HistoryRepository's own buckets: hourly points for a day, daily points for a
+        // week or a month. A whole missing bucket is an outage, so the line breaks there.
+        var bucketSize = resolution == HistoryResolution.Daily
+            ? TimeSpan.FromHours(1)
+            : TimeSpan.FromDays(1);
+
+        ChartSegments = HistoryChart
+            .BuildSegments(samples, from, to, bucketSize)
+            .Select(segment => (IReadOnlyList<Point>)segment.Select(p => new Point(p.X, p.Y)).ToList())
             .ToList();
 
         // Network history is stored in Kbps; the summary reads better in Mbps. Everything else

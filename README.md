@@ -133,7 +133,7 @@ icon's tooltip shows live metrics on hover — configurable in Settings.
 Last 24 hours, 7 days and 30 days of every tracked metric, charted in hourly
 or daily points. Samples are recorded on a 60-second cadence with configurable
 retention. Missing sensors are skipped, not stored as zero, so a gap never
-looks like a real reading.
+looks like a real reading — the chart breaks its line at the gap.
 
 ### Diagnostics & support bundle
 A capability report (app and loaded library versions, OS, whether the process
