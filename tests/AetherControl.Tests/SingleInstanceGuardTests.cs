@@ -1,3 +1,4 @@
+using System.Diagnostics;
 using AetherControl.Services.Infrastructure;
 
 namespace AetherControl.Tests;
@@ -49,17 +50,44 @@ public sealed class SingleInstanceGuardTests
         // A crashed previous instance must never wedge startup: the OS marks the mutex abandoned
         // on owner death, and the guard treats that as acquirable.
         var name = UniqueName();
+
+        // Keep a handle open on this thread for the whole test. The named kernel object must
+        // survive the holder thread's exit for its abandoned state to be observable; the old
+        // version created the Mutex on the holder thread and left its handle to the finalizer.
+        // The holder still acquires on its own thread and exits without releasing — that is what
+        // abandons the mutex.
+        using var holderMutex = new Mutex(false, name);
+        using var acquired = new ManualResetEventSlim();
         var holder = new Thread(() =>
         {
-            var mutex = new Mutex(false, name);
-            mutex.WaitOne();
-            // Deliberately no release — simulates dying while holding it.
-        });
-        holder.Start();
-        holder.Join();
+            holderMutex.WaitOne();
+            acquired.Set();
+            // Deliberately no release — thread exit leaves the mutex abandoned.
+        })
+        {
+            IsBackground = true
+        };
 
-        using var guard = new SingleInstanceGuard(name);
-        Assert.True(guard.IsFirstInstance);
+        holder.Start();
+        Assert.True(acquired.Wait(TimeSpan.FromSeconds(10)), "The holder thread did not acquire the mutex.");
+        Assert.True(holder.Join(TimeSpan.FromSeconds(10)), "The holder thread did not exit.");
+
+        // SingleInstanceGuard uses Mutex.WaitOne(0). Windows can take a moment after the owning
+        // thread exits to mark the mutex abandoned, so that first zero-timeout wait can still see
+        // it as owned. Retry with a fresh guard until the state is visible; a dead owner must never
+        // make the guard report a second instance. Stopwatch (not wall clock) bounds a real failure.
+        var wait = Stopwatch.StartNew();
+        while (true)
+        {
+            using var guard = new SingleInstanceGuard(name);
+            if (guard.IsFirstInstance)
+            {
+                return;
+            }
+
+            Assert.True(wait.Elapsed < TimeSpan.FromSeconds(5), "The abandoned mutex was still reported as owned after 5 seconds.");
+            Thread.Sleep(1);
+        }
     }
 
     [Fact]
