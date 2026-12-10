@@ -15,25 +15,24 @@
     <ScrollViewer x:Name="RootContent" Padding="{StaticResource PagePadding}">
         <StackPanel Spacing="16">
             <controls:PageHero Glyph="&#xE9D2;" Eyebrow="History" Title="Performance History"
-                               Subtitle="Recorded sensor readings over time. Pick a metric and a range, then Load." />
+                               Subtitle="Recorded sensor readings over time. Pick a metric and range — it updates automatically." />
 
-            <!-- Controls left, summary beside them — the summary used to sit on its own line
-                 under the pickers, wasting the width a landscape window has to offer. -->
-            <Grid ColumnDefinitions="Auto,*" ColumnSpacing="20">
-                <StackPanel Orientation="Horizontal" Spacing="12">
-                    <ComboBox x:Name="MetricComboBox" Header="Metric" ItemsSource="{x:Bind ViewModel.AvailableMetrics}" SelectedItem="{x:Bind ViewModel.SelectedMetric, Mode=TwoWay}" Width="200" />
-                    <ComboBox x:Name="ResolutionComboBox" Header="Range" ItemsSource="{x:Bind ViewModel.AvailableResolutions}" SelectedItem="{x:Bind ViewModel.SelectedResolution, Mode=TwoWay}" Width="160">
+            <!-- Pickers on one row, summary below. The grid is capped so the controls do not
+                 stretch across a wide window, and its star columns shrink on a narrow one. -->
+            <StackPanel Spacing="8">
+                <Grid ColumnDefinitions="*,*,Auto" ColumnSpacing="12" MaxWidth="480" HorizontalAlignment="Left">
+                    <ComboBox Header="Metric" ItemsSource="{x:Bind ViewModel.AvailableMetrics}" SelectedItem="{x:Bind ViewModel.SelectedMetric, Mode=TwoWay}" HorizontalAlignment="Stretch" />
+                    <ComboBox Grid.Column="1" Header="Range" ItemsSource="{x:Bind ViewModel.AvailableResolutions}" SelectedItem="{x:Bind ViewModel.SelectedResolution, Mode=TwoWay}" HorizontalAlignment="Stretch">
                         <ComboBox.ItemTemplate>
                             <DataTemplate>
                                 <TextBlock Text="{Binding Converter={StaticResource HistoryRangeLabelConverter}}" />
                             </DataTemplate>
                         </ComboBox.ItemTemplate>
                     </ComboBox>
-                    <Button Content="Load" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind ViewModel.LoadCommand}" VerticalAlignment="Bottom" />
-                </StackPanel>
-                <TextBlock Grid.Column="1" Text="{x:Bind ViewModel.Summary, Mode=OneWay}" Style="{StaticResource SecondaryTextStyle}"
-                           VerticalAlignment="Center" TextWrapping="Wrap" />
-            </Grid>
+                    <Button Grid.Column="2" Content="Refresh" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind ViewModel.LoadCommand}" VerticalAlignment="Bottom" />
+                </Grid>
+                <TextBlock Text="{x:Bind ViewModel.Summary, Mode=OneWay}" Style="{StaticResource SecondaryTextStyle}" TextWrapping="Wrap" />
+            </StackPanel>
 
             <Grid>
                 <Border Style="{StaticResource CardBorderStyle}" Height="380">
@@ -54,7 +53,7 @@
                             StrokeEndLineCap="Round" />
                     </Canvas>
                 </Border>
-                <TextBlock Text="No history loaded yet — pick a metric and range, then Load."
+                <TextBlock Text="No samples for this metric and range yet."
                            Style="{StaticResource SecondaryTextStyle}" HorizontalAlignment="Center" VerticalAlignment="Center"
                            IsHitTestVisible="False"
                            Visibility="{x:Bind ViewModel.ChartPoints, Mode=OneWay, Converter={StaticResource CollectionEmptyToVisibilityConverter}}" />

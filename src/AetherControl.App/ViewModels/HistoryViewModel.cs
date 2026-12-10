@@ -54,22 +54,32 @@ public sealed partial class HistoryViewModel : ObservableObject, IDisposable
 
     public void Dispose() => _autoRefreshTimer.Dispose();
 
-    [RelayCommand]
+    // A selection change must start its own load even if the previous one is still running.
+    // The stale-result guard below discards the old query when it returns.
+    [RelayCommand(AllowConcurrentExecutions = true)]
     private async Task LoadAsync()
     {
+        // Capture the selection so an overlapping load cannot label old samples with a new unit.
+        var metric = SelectedMetric;
+        var resolution = SelectedResolution;
         var to = DateTimeOffset.UtcNow;
-        var from = SelectedResolution switch
+        var from = resolution switch
         {
             HistoryResolution.Daily => to.AddDays(-1),
             HistoryResolution.Weekly => to.AddDays(-7),
             _ => to.AddDays(-30)
         };
 
-        var samples = await _historyService.QueryAsync(SelectedMetric, from, to, SelectedResolution);
+        var samples = await _historyService.QueryAsync(metric, from, to, resolution);
+        if (metric != SelectedMetric || resolution != SelectedResolution)
+        {
+            return; // a newer selection already started its own load
+        }
+
         if (samples.Count == 0)
         {
             ChartPoints = [];
-            Summary = "No samples in this time range yet.";
+            Summary = "No samples for this metric and range yet.";
             return;
         }
 
@@ -83,6 +93,15 @@ public sealed partial class HistoryViewModel : ObservableObject, IDisposable
                 1 - (s.Value - min) / range))
             .ToList();
 
-        Summary = $"Min {min:F1}  ·  Max {max:F1}  ·  Avg {samples.Average(s => s.Value):F1}  ·  {samples.Count} points";
+        // Network history is stored in Kbps; the summary reads better in Mbps. Everything else
+        // is already in its display unit.
+        var (unit, scale) = metric switch
+        {
+            MetricKind.CpuTemperature or MetricKind.GpuTemperature => ("°C", 1d),
+            MetricKind.NetworkDownloadKbps => ("Mbps", 0.001d),
+            _ => ("%", 1d)
+        };
+        var avg = samples.Average(s => s.Value) * scale;
+        Summary = $"Min {min * scale:F1} {unit}  ·  Max {max * scale:F1} {unit}  ·  Avg {avg:F1} {unit}  ·  {samples.Count} points";
     }
 }

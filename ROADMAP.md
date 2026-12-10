@@ -18,6 +18,28 @@ Source of truth for progress on this build. Updated as work lands.
       Good finite load instead of LHM's differently-measured sensor.
 - Verified: App head builds and the full test suite passes. Not verified live: the elevated UI.
 
+## Phase 77 — Portrait zero handling, alert dropouts, History polish, visual refresh (2026-12-10)
+- [x] **Portrait no longer draws missing RAM/VRAM as 0%.** The tile bar stays empty when the total
+      is unknown, and the drive temperature severity stays neutral without a real sensor.
+- [x] **Portrait keeps real zero throughput.** Upload/download show `0.0 Mbps` when idle instead of
+      `--`; latency still uses `--` for a failed probe.
+- [x] **Temperature alerts ignore missing readings.** The new `TemperatureAlertGate` (Core) keeps a
+      tripped alert tripped across a 0/NaN dropout, so a flapping sensor cannot fire a second toast.
+      Four tests pin the edge, hysteresis and missing-reading rules.
+- [x] **History page copy matches behaviour.** It no longer says "then Load"; the button says
+      Refresh, and the summary names its unit (including Mbps for network history).
+- [x] **Visual refresh.** Deeper cool-charcoal palette, gradient card/hero surfaces, top-lit hero
+      borders, softer 14/18 px radii, more padding, a neutral glass sheen on heroes, larger page
+      titles and a slightly larger title-bar icon. One accent still drives every control.
+- [x] README History and "confidently wrong" notes updated.
+- [x] **Narrow-window pass, simplified.** Dashboard gauges scale inside a Viewbox; the Performance
+      stat strip wraps; History puts its summary on its own line under a capped picker row; the
+      shared hero always puts actions and stats below the title; RGB device swatches and effects sit
+      below the name; the fan header puts its actions below the title. The fan slider shares the row
+      width, and Diagnostics values wrap in a flexible column. These are fixed layouts with no new
+      window-width switch. Critical red was lightened to pass 4.5:1 on the raised surface.
+- Not verified live: the refreshed UI (elevated app). The README screenshots still show 0.9.6.
+
 ## Phase 76 — Missing readings outside the Dashboard (2026-12-10)
 - [x] **History no longer records absent sensors as 0.** `HistoryService` skips values where 0
       means "no reading" (`MetricReadings`), while real zeros (CPU/GPU load, network throughput)

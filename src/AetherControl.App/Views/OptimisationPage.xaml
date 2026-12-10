@@ -30,7 +30,8 @@
                                Title="Optimisation Centre"
                                Subtitle="Cooling, game profiles, startup load and cleanup. Every change here is reversible, and fan control never drops below its 20% safety floor.">
                 <controls:PageHero.Stats>
-                    <StackPanel Orientation="Horizontal" Spacing="10">
+                    <!-- Wraps instead of running past the hero edge on a narrow window. -->
+                    <controls:FlowPanel MinItemWidth="150" MaxCellWidth="170" Spacing="10">
                         <Border Style="{StaticResource StatTileBorderStyle}">
                             <StackPanel Spacing="2">
                                 <TextBlock Style="{StaticResource StatValueTextStyle}" Text="{x:Bind local:OptimisationPage.FormatGamingMode(ViewModel.GamingProfileEnabled), Mode=OneWay}" />
@@ -57,7 +58,7 @@
                                 <TextBlock Style="{StaticResource LabelTextStyle}" Text="HIGH-IMPACT STARTUP" />
                             </StackPanel>
                         </Border>
-                    </StackPanel>
+                    </controls:FlowPanel>
                 </controls:PageHero.Stats>
             </controls:PageHero>
 
@@ -129,9 +130,11 @@
             <!-- ── Cooling ── -->
             <Border Style="{StaticResource SectionCardBorderStyle}">
                 <StackPanel Spacing="14">
-                    <Grid ColumnDefinitions="*,Auto">
+                    <StackPanel Spacing="8">
                         <controls:SectionHeader Label="Fan Control" Logo="{x:Bind ViewModel.BoardBrandLogo, Mode=OneWay}" VerticalAlignment="Center" />
-                        <StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="8">
+                        <!-- Status and Refresh share a row; Reset gets its own line so the group
+                             never has to squeeze the Fan Control title. -->
+                        <StackPanel Orientation="Horizontal" Spacing="8">
                             <!-- Section state at a glance: curve name vs BIOS control vs manual channels. -->
                             <controls:StatusPill VerticalAlignment="Center"
                                 Text="{x:Bind local:OptimisationPage.FormatFanPillText(ViewModel.FanChannels, ViewModel.ActiveCurveName), Mode=OneWay}"
@@ -142,9 +145,9 @@
                                     <TextBlock Text="Refresh" />
                                 </StackPanel>
                             </Button>
-                            <Button Content="Reset All to Automatic" Command="{x:Bind ViewModel.ResetAllFansToAutomaticCommand}" />
                         </StackPanel>
-                    </Grid>
+                        <Button Content="Reset All to Automatic" Command="{x:Bind ViewModel.ResetAllFansToAutomaticCommand}" HorizontalAlignment="Left" />
+                    </StackPanel>
 
                     <InfoBar Severity="Warning" IsClosable="False" Title="Vendor fan software is running"
                              IsOpen="{x:Bind ViewModel.IsFanConflictWarningVisible, Mode=OneWay}"
@@ -197,11 +200,14 @@
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
                                 <controls:HoverCard Margin="0,0,0,8">
-                                    <Grid ColumnDefinitions="Auto,*,220,Auto,Auto" ColumnSpacing="12">
+                                    <!-- The slider shares the free width with the name instead of a fixed
+                                         220 px, so this row cannot run past the card on a narrow page. -->
+                                    <Grid ColumnDefinitions="Auto,*,2*,Auto,Auto" ColumnSpacing="12">
                                         <FontIcon Grid.Column="0" Glyph="&#xE9CA;" FontSize="20" Foreground="{StaticResource AetherAccentBrush}" VerticalAlignment="Center" />
                                         <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
-                                            <TextBlock Text="{Binding Name}" Foreground="{StaticResource AetherTextPrimaryBrush}" FontWeight="SemiBold" />
-                                            <TextBlock Style="{StaticResource SecondaryTextStyle}">
+                                            <TextBlock Text="{Binding Name}" Foreground="{StaticResource AetherTextPrimaryBrush}" FontWeight="SemiBold"
+                                                       TextTrimming="CharacterEllipsis" />
+                                            <TextBlock Style="{StaticResource SecondaryTextStyle}" TextWrapping="Wrap">
                                                 <Run Text="{Binding CurrentPercent, Converter={StaticResource PercentDisplayConverter}}" /><Run Text="%" />
                                                 <Run Text="  ·  " />
                                                 <Run Text="{Binding IsSoftwareControlled, Converter={StaticResource BoolToFanModeConverter}}" />

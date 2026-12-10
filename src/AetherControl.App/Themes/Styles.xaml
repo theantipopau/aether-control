@@ -23,19 +23,19 @@
     <x:Double x:Key="Space24">24</x:Double>
     <x:Double x:Key="Space32">32</x:Double>
     <x:Double x:Key="Space48">48</x:Double>
-    <Thickness x:Key="PagePadding">24</Thickness>
-    <Thickness x:Key="CardPadding">16</Thickness>
-    <Thickness x:Key="CardPaddingCompact">12</Thickness>
-    <Thickness x:Key="HeroPadding">24</Thickness>
+    <Thickness x:Key="PagePadding">28</Thickness>
+    <Thickness x:Key="CardPadding">18</Thickness>
+    <Thickness x:Key="CardPaddingCompact">14</Thickness>
+    <Thickness x:Key="HeroPadding">28</Thickness>
 
     <!-- ── Corner radii: small controls < inputs/buttons < cards < hero surfaces ── -->
     <CornerRadius x:Key="RadiusSmall">6</CornerRadius>
     <CornerRadius x:Key="RadiusControl">8</CornerRadius>
-    <CornerRadius x:Key="RadiusCard">12</CornerRadius>
-    <CornerRadius x:Key="RadiusHero">16</CornerRadius>
+    <CornerRadius x:Key="RadiusCard">14</CornerRadius>
+    <CornerRadius x:Key="RadiusHero">18</CornerRadius>
     <!-- WinUI's own stock-control radii, overridden so Buttons/TextBoxes/Flyouts match the scale above. -->
     <CornerRadius x:Key="ControlCornerRadius">8</CornerRadius>
-    <CornerRadius x:Key="OverlayCornerRadius">12</CornerRadius>
+    <CornerRadius x:Key="OverlayCornerRadius">14</CornerRadius>
 
     <!-- ── Elevation (ThemeShadow depth via Translation Z). Used sparingly: most surfaces are flat
          and separated by tone + border, not shadow. ── -->
@@ -45,16 +45,16 @@
 
     <!-- ── Surfaces ── -->
     <Style x:Key="CardBorderStyle" TargetType="Border">
-        <Setter Property="Background" Value="{StaticResource AetherSurfaceBrush}" />
-        <Setter Property="BorderBrush" Value="{StaticResource AetherBorderBrush}" />
+        <Setter Property="Background" Value="{StaticResource CardSurfaceBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource BorderStandardBrush}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="CornerRadius" Value="{StaticResource RadiusCard}" />
         <Setter Property="Padding" Value="{StaticResource CardPadding}" />
     </Style>
 
     <Style x:Key="HeroBorderStyle" TargetType="Border">
-        <Setter Property="Background" Value="{StaticResource SurfacePrimaryBrush}" />
-        <Setter Property="BorderBrush" Value="{StaticResource BorderSubtleBrush}" />
+        <Setter Property="Background" Value="{StaticResource HeroSurfaceBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource HeroBorderGradientBrush}" />
         <Setter Property="BorderThickness" Value="1" />
         <Setter Property="CornerRadius" Value="{StaticResource RadiusHero}" />
         <Setter Property="Padding" Value="{StaticResource HeroPadding}" />
@@ -62,6 +62,8 @@
 
     <Style x:Key="InsetBorderStyle" TargetType="Border">
         <Setter Property="Background" Value="{StaticResource SurfaceElevatedBrush}" />
+        <Setter Property="BorderBrush" Value="{StaticResource BorderSubtleBrush}" />
+        <Setter Property="BorderThickness" Value="1" />
         <Setter Property="CornerRadius" Value="{StaticResource RadiusControl}" />
         <Setter Property="Padding" Value="{StaticResource CardPaddingCompact}" />
     </Style>
@@ -70,25 +72,28 @@
     <Style x:Key="AppTitleTextStyle" TargetType="TextBlock">
         <Setter Property="FontSize" Value="12" />
         <Setter Property="FontWeight" Value="SemiBold" />
-        <Setter Property="CharacterSpacing" Value="40" />
+        <Setter Property="CharacterSpacing" Value="50" />
         <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
     </Style>
 
     <Style x:Key="PageTitleTextStyle" TargetType="TextBlock">
-        <Setter Property="FontSize" Value="24" />
+        <Setter Property="FontSize" Value="28" />
         <Setter Property="FontWeight" Value="SemiBold" />
+        <Setter Property="CharacterSpacing" Value="-10" />
+        <Setter Property="LineHeight" Value="34" />
         <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
         <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
 
     <Style x:Key="PageSubtitleTextStyle" TargetType="TextBlock">
-        <Setter Property="FontSize" Value="14" />
+        <Setter Property="FontSize" Value="15" />
+        <Setter Property="LineHeight" Value="22" />
         <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
         <Setter Property="TextWrapping" Value="Wrap" />
     </Style>
 
     <Style x:Key="SectionHeaderTextStyle" TargetType="TextBlock">
-        <Setter Property="FontSize" Value="16" />
+        <Setter Property="FontSize" Value="17" />
         <Setter Property="FontWeight" Value="SemiBold" />
         <Setter Property="Foreground" Value="{StaticResource TextPrimaryBrush}" />
     </Style>
@@ -138,7 +143,7 @@
     <Style x:Key="LabelTextStyle" TargetType="TextBlock">
         <Setter Property="FontSize" Value="11" />
         <Setter Property="FontWeight" Value="SemiBold" />
-        <Setter Property="CharacterSpacing" Value="20" />
+        <Setter Property="CharacterSpacing" Value="24" />
         <Setter Property="Foreground" Value="{StaticResource TextSecondaryBrush}" />
         <Setter Property="TextTrimming" Value="CharacterEllipsis" />
     </Style>
@@ -163,7 +168,7 @@
     <!-- ── Page hero stat strip: headline numbers under a PageHero. Tabular numerals so live values
          don't jitter horizontally as digits change. -->
     <Style x:Key="StatTileBorderStyle" TargetType="Border" BasedOn="{StaticResource InsetBorderStyle}">
-        <Setter Property="Padding" Value="14,10" />
+        <Setter Property="Padding" Value="16,10" />
         <Setter Property="MinWidth" Value="120" />
     </Style>
 
@@ -177,6 +182,6 @@
 
     <!-- A grouped section on a page: card surface holding a SectionHeader and its rows. -->
     <Style x:Key="SectionCardBorderStyle" TargetType="Border" BasedOn="{StaticResource CardBorderStyle}">
-        <Setter Property="Padding" Value="20" />
+        <Setter Property="Padding" Value="22" />
     </Style>
 </ResourceDictionary>

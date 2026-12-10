@@ -101,6 +101,13 @@ public sealed partial class PortraitMetricTile : UserControl
             return;
         }
 
+        // NaN means "no reading": leave the bar empty rather than turning it into 0%.
+        if (!double.IsFinite(Percent))
+        {
+            BarIndicator.Width = 0;
+            return;
+        }
+
         var fraction = Math.Clamp(Percent, 0, 100) / 100.0;
         BarIndicator.Width = trackWidth * fraction;
     }

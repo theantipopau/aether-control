@@ -54,13 +54,13 @@
         <Setter Property="Foreground" Value="{StaticResource PortraitTextSecondaryBrush}" />
     </Style>
 
-    <!-- CornerRadius matches the dashboard's own CardBorderStyle (12) — Padding stays tighter
-         (14,12 vs. 16) since Portrait's cards sit in a narrow fixed-width column, not a wrapping grid. -->
+    <!-- CornerRadius matches the dashboard's own CardBorderStyle (14) — Padding stays tighter
+         (14,12 vs. 18) since Portrait's cards sit in a narrow fixed-width column, not a wrapping grid. -->
     <Style x:Key="PortraitCardBorderStyle" TargetType="Border">
         <Setter Property="Background" Value="{StaticResource PortraitCardBgBrush}" />
         <Setter Property="BorderBrush" Value="{StaticResource PortraitCardBorderBrush}" />
         <Setter Property="BorderThickness" Value="1" />
-        <Setter Property="CornerRadius" Value="12" />
+        <Setter Property="CornerRadius" Value="14" />
         <Setter Property="Padding" Value="14,12" />
     </Style>
 

@@ -69,20 +69,23 @@
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
                                 <controls:HoverCard Margin="0,0,0,8">
-                                    <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="14" RowSpacing="10">
+                                    <!-- Name gets the full width; swatches and effects stack below it so a
+                                         long device name stays readable without a width switch. -->
+                                    <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="14" RowSpacing="10">
                                         <Grid Width="40" Height="40" VerticalAlignment="Center">
                                             <Border CornerRadius="{StaticResource RadiusControl}" Background="{StaticResource AetherAccentBrush}" Opacity="0.14" />
                                             <FontIcon Glyph="&#xE790;" FontSize="18" Foreground="{StaticResource AetherAccentBrush}" />
                                         </Grid>
                                         <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
-                                            <TextBlock Text="{Binding Name}" Foreground="{StaticResource AetherTextPrimaryBrush}" FontWeight="SemiBold" />
-                                            <TextBlock Style="{StaticResource SecondaryTextStyle}">
+                                            <TextBlock Text="{Binding Name}" Foreground="{StaticResource AetherTextPrimaryBrush}" FontWeight="SemiBold"
+                                                       TextWrapping="Wrap" />
+                                            <TextBlock Style="{StaticResource SecondaryTextStyle}" TextTrimming="CharacterEllipsis">
                                                 <Run Text="{Binding DeviceType}" /><Run Text="  ·  " /><Run Text="{Binding Backend}" />
                                             </TextBlock>
                                             <TextBlock Text="{Binding Warning}" Foreground="{StaticResource StatusWarningBrush}" TextWrapping="Wrap"
                                                        Visibility="{Binding Warning, Converter={StaticResource StringToVisibilityConverter}}" />
                                         </StackPanel>
-                                        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
+                                        <StackPanel Grid.Row="1" Grid.Column="1" Orientation="Horizontal" Spacing="6" VerticalAlignment="Center">
                                             <Button Style="{StaticResource SwatchButtonStyle}" Tag="00E5FF" Background="#00E5FF" Click="OnSwatchClick" ToolTipService.ToolTip="Cyan" AutomationProperties.Name="Cyan" />
                                             <Button Style="{StaticResource SwatchButtonStyle}" Tag="FFFFFF" Background="#FFFFFF" Click="OnSwatchClick" ToolTipService.ToolTip="White" AutomationProperties.Name="White" />
                                             <Button Style="{StaticResource SwatchButtonStyle}" Tag="FF2D2D" Background="#FF2D2D" Click="OnSwatchClick" ToolTipService.ToolTip="Red" AutomationProperties.Name="Red" />
@@ -107,7 +110,7 @@
 
                                         <!-- Effects + save. Save writes the device's flash, so it's its own button,
                                              never automatic (only devices that support it show it). -->
-                                        <StackPanel Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="2" Orientation="Horizontal" Spacing="8">
+                                        <StackPanel Grid.Row="2" Grid.Column="1" Orientation="Horizontal" Spacing="8">
                                             <ComboBox PlaceholderText="Effect" ItemsSource="{Binding SupportedModes}" MinWidth="160"
                                                       SelectionChanged="OnEffectSelectionChanged" AutomationProperties.Name="Lighting effect" />
                                             <Button Click="OnSaveToDeviceClick" ToolTipService.ToolTip="Store the current lighting on the device so it holds after a restart, with no software running"

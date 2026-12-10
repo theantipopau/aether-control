@@ -20,9 +20,11 @@
             </Grid.ColumnDefinitions>
 
             <!-- Tone accent stripe — colour set in code from the Tone property. -->
-            <Border x:Name="AccentStripe" Grid.Column="0" Background="{StaticResource AetherBorderBrush}" CornerRadius="12,0,0,12" AutomationProperties.AccessibilityView="Raw" />
+            <Border x:Name="AccentStripe" Grid.Column="0" Background="{StaticResource AetherBorderBrush}" CornerRadius="14,0,0,14" AutomationProperties.AccessibilityView="Raw" />
 
-            <StackPanel Grid.Column="1" Spacing="8" Padding="13,12,13,12">
+            <!-- Tight vertical rhythm: the optional Detail line needs to fit inside the fixed
+                 106px dashboard row without pushing the meter past the card edge. -->
+            <StackPanel Grid.Column="1" Spacing="6" Padding="13,10,13,10">
                 <Grid>
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition Width="*" />
@@ -79,7 +81,7 @@
                     TextTrimming="CharacterEllipsis"
                     Visibility="Collapsed" />
 
-                <Grid x:Name="MeterTrack" Height="3" CornerRadius="2" Background="{StaticResource AetherBorderBrush}">
+                <Grid x:Name="MeterTrack" Height="4" CornerRadius="2" Background="{StaticResource AetherBorderBrush}">
                     <Grid.ColumnDefinitions>
                         <ColumnDefinition x:Name="MeterFillColumn" Width="0*" />
                         <ColumnDefinition x:Name="MeterRemainderColumn" Width="1*" />

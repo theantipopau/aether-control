@@ -130,8 +130,10 @@ the exact same toast → log → hero path without heating the CPU. The tray
 icon's tooltip shows live metrics on hover — configurable in Settings.
 
 ### History
-Daily/weekly/monthly rollups of every tracked metric, charted. Samples are
-recorded on a 60-second cadence with configurable retention.
+Last 24 hours, 7 days and 30 days of every tracked metric, charted in hourly
+or daily points. Samples are recorded on a 60-second cadence with configurable
+retention. Missing sensors are skipped, not stored as zero, so a gap never
+looks like a real reading.
 
 ### Diagnostics & support bundle
 A capability report (app and loaded library versions, OS, whether the process
@@ -251,9 +253,11 @@ which builds the installer and portable zip into a draft GitHub release.
   doesn't exist for a given board/CPU (e.g. this AMD Ryzen 7 9800X3D exposes
   no real core-voltage sensor on the LibreHardwareMonitor version in use —
   only a VRM-requested VID, not a measurement), the UI hides that card
-  rather than display a plausible-looking wrong number. Load sensors carry
-  a quality flag too: a real 0% stays 0%, while a missing load sensor shows
-  "--" and is not recorded.
+  rather than display a plausible-looking wrong number. The same rule covers
+  History, the title bar, the tray and storage: an absent reading shows "--"
+  wherever zero cannot be a real value, and is not recorded as 0. Load
+  sensors carry a quality flag too: a real 0% stays 0%, while a missing
+  load sensor shows "--" and is not recorded.
 - **Trace real data before fixing.** More than one "obvious" sensor-mapping
   bug turned out to be a real hardware/OS behaviour (Windows core-parking
   rotating which CPU cores are active at idle looks identical to a flicker

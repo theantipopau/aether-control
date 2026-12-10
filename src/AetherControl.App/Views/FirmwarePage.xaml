@@ -110,11 +110,11 @@
                             </ItemsControl.ItemTemplate>
                         </ItemsControl>
 
-                        <StackPanel Orientation="Horizontal" Spacing="10">
+                        <Grid ColumnDefinitions="Auto,*" ColumnSpacing="10">
                             <Button Content="Open Windows Update settings" Click="OnOpenWindowsUpdateClick" />
-                            <TextBlock Text="Install from Windows Settings only." Style="{StaticResource CaptionTextStyle}"
-                                       VerticalAlignment="Center" />
-                        </StackPanel>
+                            <TextBlock Grid.Column="1" Text="Install from Windows Settings only." Style="{StaticResource CaptionTextStyle}"
+                                       TextWrapping="Wrap" VerticalAlignment="Center" />
+                        </Grid>
                         <TextBlock Text="{x:Bind ViewModel.StatusMessage, Mode=OneWay}" Foreground="{StaticResource AetherAccentBrush}" TextWrapping="Wrap" />
                     </StackPanel>
                 </StackPanel>

@@ -193,12 +193,15 @@ public sealed partial class PortraitViewModel : ObservableObject, IDisposable
         GpuCoreClockText = FormatClock(gpu.CoreClockMhz);
         GpuMemClockText = FormatClock(gpu.MemoryClockMhz);
         VramUsedText = gpu.VramTotalMb > 0 ? $"{gpu.VramUsedMb / 1024:F1} GB" : "--";
-        VramPercent = gpu.VramTotalMb <= 0 ? 0 : gpu.VramUsedMb / gpu.VramTotalMb * 100.0;
+        VramPercent = gpu.VramTotalMb > 0 ? gpu.VramUsedMb / gpu.VramTotalMb * 100.0 : double.NaN;
 
         var memory = snapshot.Memory;
         RamUsedText = memory.TotalBytes > 0 ? $"{memory.UsedBytes / 1024 / 1024 / 1024:F1} GB" : "--";
-        RamPercent = memory.UtilisationPercent;
-        RamSeverity = PortraitSeverityThresholds.ForPercent(memory.UtilisationPercent);
+        // No total means no real percentage — NaN leaves the bar empty instead of drawing 0%.
+        RamPercent = memory.TotalBytes > 0 ? memory.UtilisationPercent : double.NaN;
+        RamSeverity = memory.TotalBytes > 0
+            ? PortraitSeverityThresholds.ForPercent(memory.UtilisationPercent)
+            : PortraitSeverity.Normal;
 
         var primaryDrive = snapshot.Drives.FirstOrDefault();
         if (primaryDrive is not null)
@@ -209,12 +212,15 @@ public sealed partial class PortraitViewModel : ObservableObject, IDisposable
             DriveTempText = primaryDrive.TemperatureQuality == MetricQuality.Unsupported
                 ? "--"
                 : FormatTemperature(primaryDrive.TemperatureCelsius);
-            DriveTempSeverity = PortraitSeverityThresholds.ForTemp(primaryDrive.TemperatureCelsius, warn: 50, critical: 60);
+            DriveTempSeverity = primaryDrive.TemperatureQuality is MetricQuality.Good or MetricQuality.Stale
+                ? PortraitSeverityThresholds.ForTemp(primaryDrive.TemperatureCelsius, warn: 50, critical: 60)
+                : PortraitSeverity.Normal;
         }
 
         var network = snapshot.Network;
-        NetUploadText = network.UploadKbps > 0 ? $"{network.UploadKbps / 1000:F1} Mbps" : "--";
-        NetDownloadText = network.DownloadKbps > 0 ? $"{network.DownloadKbps / 1000:F1} Mbps" : "--";
+        // Throughput 0 is a real idle reading. Only latency uses "--" for a failed probe.
+        NetUploadText = $"{network.UploadKbps / 1000:F1} Mbps";
+        NetDownloadText = $"{network.DownloadKbps / 1000:F1} Mbps";
         // Latency 0 means the probe didn't get a reply (see NetworkMonitorService.MeasureLatency)
         // — showing "0 ms" would read as a perfect ping rather than a failed one.
         NetLatencyText = network.LatencyMs > 0 ? $"{network.LatencyMs:F0} ms" : "--";

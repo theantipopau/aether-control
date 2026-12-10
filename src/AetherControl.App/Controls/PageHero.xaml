@@ -4,36 +4,45 @@
     xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml">
 
     <Border Style="{StaticResource HeroBorderStyle}">
-        <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="18" RowSpacing="16">
+        <Grid ColumnDefinitions="Auto,*" RowDefinitions="Auto,Auto,Auto" ColumnSpacing="18">
             <!--
                 Accent wash: the hero surface is the one place a tint is allowed (matching the
-                title-bar hairline as the app's only flourishes). Margin -24 undoes HeroPadding so
+                title-bar hairline as the app's only flourishes). Margin -28 undoes HeroPadding so
                 the wash spans the full hero box, and its own RadiusHero-matching CornerRadius
                 keeps it flush with the card edge regardless of how Border clips. Shared accent
-                brush + low opacity, so a live accent change repaints it too. Behind all content,
-                never hit-testable.
+                brush + low opacity, so a live accent change repaints it too. A neutral sheen on
+                top adds depth without introducing a second hue. Behind all content, never
+                hit-testable.
             -->
-            <Border Grid.ColumnSpan="3" Grid.RowSpan="2" Margin="-24"
+            <Border Grid.ColumnSpan="2" Grid.RowSpan="3" Margin="-28"
                     CornerRadius="{StaticResource RadiusHero}"
                     Background="{StaticResource AetherAccentBrush}" Opacity="0.05"
                     IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" />
+            <Border Grid.ColumnSpan="2" Grid.RowSpan="3" Margin="-28"
+                    CornerRadius="{StaticResource RadiusHero}"
+                    Background="{StaticResource HeroSheenBrush}"
+                    IsHitTestVisible="False" AutomationProperties.AccessibilityView="Raw" />
 
             <!-- Icon tile: accent glyph on a tinted square so each area is recognisable at a glance. -->
-            <Grid Width="52" Height="52" VerticalAlignment="Top">
+            <Grid Width="56" Height="56" VerticalAlignment="Top">
                 <Border CornerRadius="{StaticResource RadiusCard}" Background="{StaticResource AetherAccentBrush}" Opacity="0.16" />
                 <Border CornerRadius="{StaticResource RadiusCard}" BorderBrush="{StaticResource AetherAccentBrush}" BorderThickness="1" Opacity="0.45" />
-                <FontIcon x:Name="IconGlyph" FontSize="24" Foreground="{StaticResource AetherAccentBrush}" />
+                <FontIcon x:Name="IconGlyph" FontSize="26" Foreground="{StaticResource AetherAccentBrush}" />
             </Grid>
 
-            <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
-                <TextBlock x:Name="EyebrowText" Style="{StaticResource LabelTextStyle}" CharacterSpacing="80" />
+            <StackPanel Grid.Column="1" Spacing="6" VerticalAlignment="Center">
+                <TextBlock x:Name="EyebrowText" Style="{StaticResource LabelTextStyle}" CharacterSpacing="100" />
                 <TextBlock x:Name="TitleText" Style="{StaticResource PageTitleTextStyle}" TextWrapping="Wrap" />
                 <TextBlock x:Name="SubtitleText" Style="{StaticResource SecondaryTextStyle}" TextWrapping="Wrap" MaxWidth="640" HorizontalAlignment="Left" />
             </StackPanel>
 
-            <ContentPresenter x:Name="ActionsPresenter" Grid.Column="2" VerticalAlignment="Center" />
+            <!-- Always stacked under the title. This needs no window-width switch, and an empty
+                 slot stays collapsed so its top margin adds no blank space. -->
+            <ContentPresenter x:Name="ActionsPresenter" Grid.Row="1" Grid.ColumnSpan="2" Margin="0,16,0,0"
+                              HorizontalAlignment="Left" VerticalAlignment="Center" Visibility="Collapsed" />
 
-            <ContentPresenter x:Name="StatsPresenter" Grid.Row="1" Grid.ColumnSpan="3" Visibility="Collapsed" />
+            <ContentPresenter x:Name="StatsPresenter" Grid.Row="2" Grid.ColumnSpan="2" Margin="0,16,0,0"
+                              Visibility="Collapsed" />
         </Grid>
     </Border>
 </UserControl>

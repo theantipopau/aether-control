@@ -13,31 +13,39 @@
     -->
 
     <!-- ── Surfaces: ground → navigation → primary → card → elevated → interactive ── -->
-    <Color x:Key="SurfaceAppColor">#0F1214</Color>
+    <Color x:Key="SurfaceAppColor">#0B0F12</Color>
     <!-- Same ground, ~72% opacity: lets MainWindow's Mica backdrop read as texture behind pages. -->
-    <Color x:Key="SurfaceAppTranslucentColor">#B80F1214</Color>
-    <Color x:Key="SurfaceNavigationColor">#0C0F11</Color>
-    <Color x:Key="SurfacePrimaryColor">#14181B</Color>
-    <Color x:Key="SurfaceCardColor">#1B2024</Color>
-    <Color x:Key="SurfaceElevatedColor">#232A2F</Color>
-    <Color x:Key="SurfaceInteractiveColor">#2A3238</Color>
-    <Color x:Key="SurfaceFlyoutColor">#1E2326</Color>
-    <Color x:Key="SurfaceDialogColor">#1E2326</Color>
+    <Color x:Key="SurfaceAppTranslucentColor">#B80B0F12</Color>
+    <Color x:Key="SurfaceNavigationColor">#080B0D</Color>
+    <Color x:Key="SurfacePrimaryColor">#0F161A</Color>
+    <Color x:Key="SurfaceCardColor">#171F24</Color>
+    <Color x:Key="SurfaceElevatedColor">#212B32</Color>
+    <Color x:Key="SurfaceInteractiveColor">#2C3841</Color>
+    <Color x:Key="SurfaceFlyoutColor">#1A2227</Color>
+    <Color x:Key="SurfaceDialogColor">#1A2227</Color>
     <Color x:Key="SurfaceHoverOverlayColor">#0FFFFFFF</Color>
     <Color x:Key="SurfacePressedOverlayColor">#08FFFFFF</Color>
 
     <!-- ── Text ── -->
-    <Color x:Key="TextPrimaryColor">#F4F6F7</Color>
-    <Color x:Key="TextSecondaryColor">#A6AEB5</Color>
-    <Color x:Key="TextTertiaryColor">#767F86</Color>
+    <Color x:Key="TextPrimaryColor">#F5F8FA</Color>
+    <Color x:Key="TextSecondaryColor">#A9B5BF</Color>
+    <Color x:Key="TextTertiaryColor">#8A97A2</Color>
     <!-- Near-black for labels sitting ON a bright fill (accent chips, impact badges, swatches) —
          the one case the light-on-dark text scale doesn't cover. -->
     <Color x:Key="TextOnAccentColor">#0A0D0F</Color>
 
     <!-- ── Borders ── -->
-    <Color x:Key="BorderSubtleColor">#272E33</Color>
-    <Color x:Key="BorderStandardColor">#343C42</Color>
-    <Color x:Key="BorderStrongColor">#444D54</Color>
+    <Color x:Key="BorderSubtleColor">#253038</Color>
+    <Color x:Key="BorderStandardColor">#35434D</Color>
+    <Color x:Key="BorderStrongColor">#495964</Color>
+
+    <!-- Gradient roles, kept as tokens so a palette change flows into the surface brushes below. -->
+    <Color x:Key="SurfaceCardTopColor">#1D262D</Color>
+    <Color x:Key="SurfaceCardBottomColor">#141B20</Color>
+    <Color x:Key="HeroSurfaceTopColor">#162128</Color>
+    <Color x:Key="HeroSurfaceBottomColor">#0C1216</Color>
+    <Color x:Key="HeroBorderTopColor">#3D4F5A</Color>
+    <Color x:Key="HeroBorderBottomColor">#1C262D</Color>
 
     <!-- ── Accent (runtime-swappable, see AccentPalette.Apply) ── -->
     <Color x:Key="AetherAccentColor">#00E5FF</Color>
@@ -55,7 +63,7 @@
     <Color x:Key="StatusWarningColor">#F5C86B</Color>
     <Color x:Key="StatusHotColor">#FF6D6D</Color>
     <Color x:Key="StatusHotLightColor">#FF9999</Color>
-    <Color x:Key="StatusCriticalColor">#FF4D5E</Color>
+    <Color x:Key="StatusCriticalColor">#FF5A6A</Color>
     <Color x:Key="StatusErrorColor">#FF4D5E</Color>
     <Color x:Key="StatusUnsupportedColor">#6E777E</Color>
     <Color x:Key="StatusDisabledColor">#4A5157</Color>
@@ -89,6 +97,26 @@
          that references it. Don't clone it into per-element brushes except for animation. -->
     <SolidColorBrush x:Key="AetherAccentBrush" Color="{StaticResource AetherAccentColor}" />
 
+    <!-- Neutral depth for cards and heroes: a top-lit gradient surface, a gradient hero border and
+         a glassy sheen. All neutral, so every accent choice still reads as one product. Card
+         borders stay solid because HoverBorderEffect repaints them on hover. -->
+    <LinearGradientBrush x:Key="CardSurfaceBrush" StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Color="{StaticResource SurfaceCardTopColor}" Offset="0" />
+        <GradientStop Color="{StaticResource SurfaceCardBottomColor}" Offset="1" />
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="HeroSurfaceBrush" StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Color="{StaticResource HeroSurfaceTopColor}" Offset="0" />
+        <GradientStop Color="{StaticResource HeroSurfaceBottomColor}" Offset="1" />
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="HeroBorderGradientBrush" StartPoint="0,0" EndPoint="1,1">
+        <GradientStop Color="{StaticResource HeroBorderTopColor}" Offset="0" />
+        <GradientStop Color="{StaticResource HeroBorderBottomColor}" Offset="1" />
+    </LinearGradientBrush>
+    <LinearGradientBrush x:Key="HeroSheenBrush" StartPoint="1,0" EndPoint="0.2,1">
+        <GradientStop Color="#14FFFFFF" Offset="0" />
+        <GradientStop Color="Transparent" Offset="0.6" />
+    </LinearGradientBrush>
+
     <SolidColorBrush x:Key="StatusNormalBrush" Color="{StaticResource StatusNormalColor}" />
     <SolidColorBrush x:Key="StatusSuccessBrush" Color="{StaticResource StatusSuccessColor}" />
     <SolidColorBrush x:Key="StatusInfoBrush" Color="{StaticResource StatusInfoColor}" />
@@ -105,13 +133,13 @@
     <SolidColorBrush x:Key="StatusDisconnectedBrush" Color="{StaticResource StatusDisconnectedColor}" />
 
     <!-- ── Legacy aliases (pre-token names). Prefer the role names above in new XAML. ── -->
-    <Color x:Key="AetherBackgroundColor">#0F1214</Color>
-    <Color x:Key="AetherBackgroundTranslucentColor">#B80F1214</Color>
-    <Color x:Key="AetherSurfaceColor">#1B2024</Color>
-    <Color x:Key="AetherSurfaceRaisedColor">#232A2F</Color>
-    <Color x:Key="AetherBorderColor">#343C42</Color>
-    <Color x:Key="AetherTextPrimaryColor">#F4F6F7</Color>
-    <Color x:Key="AetherTextSecondaryColor">#A6AEB5</Color>
+    <Color x:Key="AetherBackgroundColor">#0B0F12</Color>
+    <Color x:Key="AetherBackgroundTranslucentColor">#B80B0F12</Color>
+    <Color x:Key="AetherSurfaceColor">#171F24</Color>
+    <Color x:Key="AetherSurfaceRaisedColor">#212B32</Color>
+    <Color x:Key="AetherBorderColor">#35434D</Color>
+    <Color x:Key="AetherTextPrimaryColor">#F5F8FA</Color>
+    <Color x:Key="AetherTextSecondaryColor">#A9B5BF</Color>
     <Color x:Key="AetherWarmColor">#F5C86B</Color>
     <Color x:Key="AetherHotColor">#FF6D6D</Color>
     <!-- Opaque — Portrait Mode is an always-on display and must never let the desktop show through. -->

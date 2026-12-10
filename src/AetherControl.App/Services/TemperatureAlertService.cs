@@ -16,15 +16,13 @@ namespace AetherControl.App.Services;
 /// </summary>
 public sealed class TemperatureAlertService : IDisposable
 {
-    // Must drop this far below the threshold before re-arming — prevents a temperature
-    // oscillating by a fraction of a degree right at the line from re-firing every poll.
-    private const double HysteresisCelsius = 5;
-
     private readonly IHardwareMonitorService _hardwareMonitor;
     private readonly AlertSettingsStore _settingsStore;
     private readonly AlertLog _alertLog;
-    private bool _cpuTripped;
-    private bool _gpuTripped;
+    // Hysteresis and the "a missing sensor is not a temperature" rule live in the pure gate,
+    // where they are unit-tested.
+    private readonly TemperatureAlertGate _cpuGate = new();
+    private readonly TemperatureAlertGate _gpuGate = new();
 
     public TemperatureAlertService(IHardwareMonitorService hardwareMonitor, AlertSettingsStore settingsStore, AlertLog alertLog)
     {
@@ -42,26 +40,23 @@ public sealed class TemperatureAlertService : IDisposable
             return;
         }
 
-        CheckThreshold(e.Snapshot.Cpu.TemperatureCelsius, settings.CpuTemperatureThreshold, "CPU", ref _cpuTripped);
-        CheckThreshold(e.Snapshot.Gpu.TemperatureCelsius, settings.GpuTemperatureThreshold, "GPU", ref _gpuTripped);
+        CheckThreshold(e.Snapshot.Cpu.TemperatureCelsius, settings.CpuTemperatureThreshold, "CPU", _cpuGate);
+        CheckThreshold(e.Snapshot.Gpu.TemperatureCelsius, settings.GpuTemperatureThreshold, "GPU", _gpuGate);
     }
 
-    private void CheckThreshold(double currentTemp, double threshold, string label, ref bool tripped)
+    private void CheckThreshold(double currentTemp, double threshold, string label, TemperatureAlertGate gate)
     {
-        if (!tripped && currentTemp >= threshold)
+        if (!gate.Update(currentTemp, threshold))
         {
-            tripped = true;
-            var title = $"{label} running hot";
-            var message = $"{label} temperature has reached {currentTemp:F0}°C (threshold {threshold:F0}°C).";
-            // Session history as well as a toast: the Overview hero surfaces the latest entry so a
-            // crossing that fired while the window was hidden isn't gone the moment the toast fades.
-            _alertLog.Add(DateTimeOffset.UtcNow, title, message);
-            ShowAlert(title, message);
+            return;
         }
-        else if (tripped && currentTemp <= threshold - HysteresisCelsius)
-        {
-            tripped = false;
-        }
+
+        var title = $"{label} running hot";
+        var message = $"{label} temperature has reached {currentTemp:F0}°C (threshold {threshold:F0}°C).";
+        // Session history as well as a toast: the Overview hero surfaces the latest entry so a
+        // crossing that fired while the window was hidden isn't gone the moment the toast fades.
+        _alertLog.Add(DateTimeOffset.UtcNow, title, message);
+        ShowAlert(title, message);
     }
 
     /// <summary>Shows a Windows toast. Public static so Settings' "Send test notification" can

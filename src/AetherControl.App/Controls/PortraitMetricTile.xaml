@@ -16,7 +16,7 @@
             <TextBlock x:Name="ValueText" Grid.Row="1" FontFamily="{StaticResource FontMono}" FontSize="26" FontWeight="Bold"
                        TextTrimming="CharacterEllipsis" />
 
-            <Grid x:Name="BarTrack" Grid.Row="2" Height="5" Margin="0,8,0,0" CornerRadius="3"
+            <Grid x:Name="BarTrack" Grid.Row="2" Height="6" Margin="0,8,0,0" CornerRadius="3"
                   Background="{StaticResource PortraitCardBorderBrush}" SizeChanged="OnBarTrackSizeChanged">
                 <Border x:Name="BarIndicator" HorizontalAlignment="Left" CornerRadius="3" Width="0" />
             </Grid>
