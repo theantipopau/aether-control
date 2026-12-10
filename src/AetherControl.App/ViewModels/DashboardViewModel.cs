@@ -1,5 +1,6 @@
 ﻿using System.Collections.ObjectModel;
 using AetherControl.Core.Collections;
+using AetherControl.Core.Enums;
 using AetherControl.Core.Events;
 using AetherControl.Core.Interfaces;
 using AetherControl.Core.Models;
@@ -249,31 +250,41 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
         _dispatcherQueue.TryEnqueue(() => Apply(e.Snapshot));
     }
 
-    // Missing sensors are stored as 0 by contract (see HardwareSnapshotMapper). The dashboard maps
-    // those to NaN so MetricCard/RadialGauge state "--" instead of a fabricated 0 — the same rule
-    // Portrait Mode follows. Values that can legitimately be 0 (load, fan speed, network throughput)
-    // keep their real zero.
+    // Missing sensors are stored as 0 by contract for most metrics. The dashboard maps those to NaN
+    // so MetricCard/RadialGauge state "--" instead of a fabricated 0 — the same rule Portrait Mode
+    // follows. Load now carries a quality flag and goes through MetricReadings instead, so a real
+    // 0% stays a reading while a missing load sensor becomes NaN.
     private static double PositiveOrMissing(double value) => value > 0 ? value : double.NaN;
+
+    // PortraitSparkline does not understand NaN. Leaving the old points untouched is truthful;
+    // appending a fabricated 0 would draw a load dip that never happened.
+    private static void AddLoadHistory(PortraitHistory history, MetricKind metric, double value, MetricQuality quality)
+    {
+        if (MetricReadings.ValueOrNull(metric, value, quality) is { } reading)
+        {
+            history.Add(reading);
+        }
+    }
 
     private void Apply(HardwareSnapshot snapshot)
     {
         CpuName = snapshot.Cpu.Name;
         CpuTemperature = PositiveOrMissing(snapshot.Cpu.TemperatureCelsius);
         CpuPackagePower = PositiveOrMissing(snapshot.Cpu.PackagePowerWatts);
-        CpuUtilisation = snapshot.Cpu.UtilisationPercent;
+        CpuUtilisation = MetricReadings.ValueOrNaN(MetricKind.CpuUtilisation, snapshot.Cpu.UtilisationPercent, snapshot.Cpu.UtilisationQuality);
         CpuClockSpeed = PositiveOrMissing(snapshot.Cpu.ClockSpeedMhz);
         CpuVoltage = PositiveOrMissing(snapshot.Cpu.CoreVoltage);
-        _cpuUsageHistory.Add(snapshot.Cpu.UtilisationPercent);
+        AddLoadHistory(_cpuUsageHistory, MetricKind.CpuUtilisation, snapshot.Cpu.UtilisationPercent, snapshot.Cpu.UtilisationQuality);
         CpuUsageHistory = _cpuUsageHistory.Snapshot();
 
         GpuName = snapshot.Gpu.Name;
         GpuTemperature = PositiveOrMissing(snapshot.Gpu.TemperatureCelsius);
         GpuHotspotTemperature = PositiveOrMissing(snapshot.Gpu.HotspotTemperatureCelsius);
-        GpuUtilisation = snapshot.Gpu.UtilisationPercent;
+        GpuUtilisation = MetricReadings.ValueOrNaN(MetricKind.GpuUtilisation, snapshot.Gpu.UtilisationPercent, snapshot.Gpu.UtilisationQuality);
         GpuPowerDraw = PositiveOrMissing(snapshot.Gpu.PowerDrawWatts);
         GpuVramUsedMb = snapshot.Gpu.VramTotalMb > 0 ? snapshot.Gpu.VramUsedMb : double.NaN;
         GpuFanSpeedPercent = snapshot.Gpu.FanSpeedPercent;
-        _gpuUsageHistory.Add(snapshot.Gpu.UtilisationPercent);
+        AddLoadHistory(_gpuUsageHistory, MetricKind.GpuUtilisation, snapshot.Gpu.UtilisationPercent, snapshot.Gpu.UtilisationQuality);
         GpuUsageHistory = _gpuUsageHistory.Snapshot();
 
         var memory = snapshot.Memory;

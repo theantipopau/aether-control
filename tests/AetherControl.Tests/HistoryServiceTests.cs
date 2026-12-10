@@ -45,6 +45,24 @@ public class HistoryServiceTests : IDisposable
     }
 
     [Fact]
+    public async Task RecordAsync_DoesNotRecordMissingLoad_ButKeepsARealZero()
+    {
+        var now = DateTimeOffset.UtcNow;
+        var snapshot = new HardwareSnapshot
+        {
+            TimestampUtc = now,
+            Cpu = new CpuInfo { UtilisationPercent = 0, UtilisationQuality = MetricQuality.Unsupported },
+            Gpu = new GpuInfo { UtilisationPercent = 0, UtilisationQuality = MetricQuality.Good }
+        };
+
+        await _service.RecordAsync(snapshot);
+
+        // Missing load is a gap, not a 0% dip; a real measured 0 is still a reading.
+        Assert.Empty(await QueryAsync(MetricKind.CpuUtilisation, now));
+        Assert.Equal(0, Assert.Single(await QueryAsync(MetricKind.GpuUtilisation, now)).Value);
+    }
+
+    [Fact]
     public async Task RecordAsync_SkipsMemoryMetrics_WhenTotalIsUnknown()
     {
         var now = DateTimeOffset.UtcNow;

@@ -1,3 +1,4 @@
+using System.Text.Json;
 using AetherControl.Core.Enums;
 using AetherControl.Core.Models;
 using AetherControl.Services.Metrics;
@@ -119,9 +120,41 @@ public class MetricsFormatterTests
         Assert.DoesNotContain("aether_gpu_temperature_celsius", text);
         Assert.DoesNotContain("aether_gpu_hotspot_temperature_celsius", text);
         Assert.DoesNotContain("aether_network_latency_milliseconds", text);
-        // Load and fan percent can genuinely be 0, so those stay present.
+        // A Good 0 load and a 0 fan are real states, so those stay present.
         Assert.Contains("aether_cpu_utilisation_percent 0", text);
+        Assert.Contains("aether_gpu_utilisation_percent 0", text);
         Assert.Contains("aether_gpu_fan_percent 0", text);
+    }
+
+    [Fact]
+    public void Prometheus_OmitsUnsupportedLoad_InsteadOfExportingZero()
+    {
+        var snapshot = new HardwareSnapshot
+        {
+            Cpu = new CpuInfo { UtilisationPercent = 0, UtilisationQuality = MetricQuality.Unsupported },
+            Gpu = new GpuInfo { UtilisationPercent = 0, UtilisationQuality = MetricQuality.Unsupported }
+        };
+
+        var text = MetricsFormatter.FormatPrometheus(snapshot, "0.9.11");
+
+        Assert.DoesNotContain("aether_cpu_utilisation_percent", text);
+        Assert.DoesNotContain("aether_gpu_utilisation_percent", text);
+    }
+
+    [Fact]
+    public void Json_UnsupportedLoadIsNull_RealZeroStaysZero()
+    {
+        var snapshot = new HardwareSnapshot
+        {
+            Cpu = new CpuInfo { UtilisationPercent = 0, UtilisationQuality = MetricQuality.Unsupported },
+            Gpu = new GpuInfo { UtilisationPercent = 0, UtilisationQuality = MetricQuality.Good }
+        };
+
+        using var document = JsonDocument.Parse(MetricsFormatter.FormatJson(snapshot, "0.9.11"));
+        var root = document.RootElement;
+
+        Assert.Equal(JsonValueKind.Null, root.GetProperty("cpu").GetProperty("utilisationPercent").ValueKind);
+        Assert.Equal(0, root.GetProperty("gpu").GetProperty("utilisationPercent").GetDouble());
     }
 
     [Fact]

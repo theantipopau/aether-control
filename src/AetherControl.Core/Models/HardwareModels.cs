@@ -8,6 +8,9 @@ public sealed class CpuInfo
     public double TemperatureCelsius { get; set; }
     public double PackagePowerWatts { get; set; }
     public double UtilisationPercent { get; set; }
+    // Defaults to Good for tests and ad-hoc snapshots. The mapper sets Unsupported (with NaN) when
+    // the named load sensor is absent, so every consumer can apply the same missing-reading rule.
+    public MetricQuality UtilisationQuality { get; set; } = MetricQuality.Good;
     public double ClockSpeedMhz { get; set; }
     public double CoreVoltage { get; set; }
     public IReadOnlyList<CpuCoreInfo> Cores { get; set; } = [];
@@ -27,6 +30,8 @@ public sealed class GpuInfo
     public double TemperatureCelsius { get; set; }
     public double HotspotTemperatureCelsius { get; set; }
     public double UtilisationPercent { get; set; }
+    // See CpuInfo.UtilisationQuality: Good by default, Unsupported when the sensor is missing.
+    public MetricQuality UtilisationQuality { get; set; } = MetricQuality.Good;
     public double PowerDrawWatts { get; set; }
     public double VramUsedMb { get; set; }
     public double VramTotalMb { get; set; }

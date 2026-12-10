@@ -14,10 +14,10 @@ public sealed class HistoryService(HistoryRepository historyRepository) : IHisto
 
         // A sensor with no reading must not enter history as a real 0 — that would put a fake
         // dip into every chart that includes it. Metrics where 0 is a real state (load, network
-        // throughput) still record it.
-        void Add(MetricKind metric, double value)
+        // throughput) still record it, but only when the sensor actually reported Good.
+        void Add(MetricKind metric, double value, MetricQuality quality = MetricQuality.Good)
         {
-            if (MetricReadings.HasReading(metric, value))
+            if (MetricReadings.HasReading(metric, value, quality))
             {
                 samples.Add(Sample(metric, value, timestamp));
             }
@@ -25,12 +25,12 @@ public sealed class HistoryService(HistoryRepository historyRepository) : IHisto
 
         Add(MetricKind.CpuTemperature, snapshot.Cpu.TemperatureCelsius);
         Add(MetricKind.CpuPackagePower, snapshot.Cpu.PackagePowerWatts);
-        Add(MetricKind.CpuUtilisation, snapshot.Cpu.UtilisationPercent);
+        Add(MetricKind.CpuUtilisation, snapshot.Cpu.UtilisationPercent, snapshot.Cpu.UtilisationQuality);
         Add(MetricKind.CpuClockSpeed, snapshot.Cpu.ClockSpeedMhz);
         Add(MetricKind.CpuVoltage, snapshot.Cpu.CoreVoltage);
         Add(MetricKind.GpuTemperature, snapshot.Gpu.TemperatureCelsius);
         Add(MetricKind.GpuHotspotTemperature, snapshot.Gpu.HotspotTemperatureCelsius);
-        Add(MetricKind.GpuUtilisation, snapshot.Gpu.UtilisationPercent);
+        Add(MetricKind.GpuUtilisation, snapshot.Gpu.UtilisationPercent, snapshot.Gpu.UtilisationQuality);
         Add(MetricKind.GpuPowerDraw, snapshot.Gpu.PowerDrawWatts);
         Add(MetricKind.GpuVramUsage, snapshot.Gpu.VramUsedMb);
 

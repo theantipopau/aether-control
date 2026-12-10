@@ -157,9 +157,14 @@ public sealed partial class PortraitViewModel : ObservableObject, IDisposable
         var cpu = snapshot.Cpu;
         CpuName = cpu.Name;
         CpuVendor = PortraitVendorDetector.FromName(cpu.Name);
-        CpuUsagePercent = cpu.UtilisationPercent;
-        CpuUsageText = $"{cpu.UtilisationPercent:F0}%";
-        _cpuHistory.Add(cpu.UtilisationPercent);
+        var cpuLoad = MetricReadings.ValueOrNull(MetricKind.CpuUtilisation, cpu.UtilisationPercent, cpu.UtilisationQuality);
+        CpuUsagePercent = cpuLoad ?? double.NaN;
+        CpuUsageText = cpuLoad is { } cpuLoadValue ? $"{cpuLoadValue:F0}%" : "--";
+        if (cpuLoad is { } cpuHistoryValue)
+        {
+            _cpuHistory.Add(cpuHistoryValue);
+        }
+
         CpuUsageHistory = _cpuHistory.Snapshot();
         CpuTempText = FormatTemperature(cpu.TemperatureCelsius);
         CpuTempSeverity = PortraitSeverityThresholds.ForTemp(cpu.TemperatureCelsius);
@@ -169,9 +174,14 @@ public sealed partial class PortraitViewModel : ObservableObject, IDisposable
         var gpu = snapshot.Gpu;
         GpuName = gpu.Name;
         GpuVendor = PortraitVendorDetector.FromName(gpu.Name);
-        GpuUsagePercent = gpu.UtilisationPercent;
-        GpuUsageText = $"{gpu.UtilisationPercent:F0}%";
-        _gpuHistory.Add(gpu.UtilisationPercent);
+        var gpuLoad = MetricReadings.ValueOrNull(MetricKind.GpuUtilisation, gpu.UtilisationPercent, gpu.UtilisationQuality);
+        GpuUsagePercent = gpuLoad ?? double.NaN;
+        GpuUsageText = gpuLoad is { } gpuLoadValue ? $"{gpuLoadValue:F0}%" : "--";
+        if (gpuLoad is { } gpuHistoryValue)
+        {
+            _gpuHistory.Add(gpuHistoryValue);
+        }
+
         GpuUsageHistory = _gpuHistory.Snapshot();
         GpuTempText = FormatTemperature(gpu.TemperatureCelsius);
         GpuTempSeverity = PortraitSeverityThresholds.ForTemp(gpu.TemperatureCelsius);

@@ -8,7 +8,7 @@ namespace AetherControl.Services.Hardware;
 /// Translates LibreHardwareMonitor's raw sensor tree into the strongly-typed
 /// models the rest of the app consumes. Sensor availability and naming vary
 /// significantly by vendor/BIOS, so lookups are done by best-effort name
-/// matching with graceful fallbacks to zero rather than throwing.
+/// matching with graceful fallbacks to the missing-reading sentinel rather than throwing.
 /// </summary>
 internal static class HardwareSnapshotMapper
 {
@@ -17,6 +17,10 @@ internal static class HardwareSnapshotMapper
         var info = new CpuInfo();
         if (cpu is null)
         {
+            // No hardware at all is not an idle CPU. NaN plus Unsupported keeps every consumer
+            // (dashboard, history, tray, API) on the same "--"/omitted path.
+            info.UtilisationPercent = double.NaN;
+            info.UtilisationQuality = MetricQuality.Unsupported;
             return info;
         }
 
@@ -26,7 +30,11 @@ internal static class HardwareSnapshotMapper
         // reports temperature correctly via "Tctl/Tdie" rather than falling through to zero.
         info.TemperatureCelsius = FindValue(cpu, SensorType.Temperature, "Package", "CPU Package", "Tctl/Tdie", "Core Max");
         info.PackagePowerWatts = FindValue(cpu, SensorType.Power, "Package", "CPU Package");
-        info.UtilisationPercent = FindValue(cpu, SensorType.Load, "CPU Total");
+        // Strictly the aggregate CPU load sensor. Falling back to the first load sensor would
+        // silently show one core (or a different quantity) as total CPU load.
+        var (cpuLoad, hasCpuLoadSensor) = FindNamed(cpu, SensorType.Load, "CPU Total");
+        info.UtilisationPercent = hasCpuLoadSensor ? cpuLoad : double.NaN;
+        info.UtilisationQuality = hasCpuLoadSensor ? MetricQuality.Good : MetricQuality.Unsupported;
         // A newer LibreHardwareMonitorLib release (bumped 2026-09) added a SEPARATE set of "current
         // actual" clock sensors alongside the pre-existing ones on AMD parts — e.g. this Ryzen 7
         // 9800X3D reports both "Cores (Average)" (5395 MHz, effectively the fixed boost-clock
@@ -103,6 +111,8 @@ internal static class HardwareSnapshotMapper
         var info = new GpuInfo();
         if (gpu is null)
         {
+            info.UtilisationPercent = double.NaN;
+            info.UtilisationQuality = MetricQuality.Unsupported;
             return info;
         }
 
@@ -113,7 +123,11 @@ internal static class HardwareSnapshotMapper
         // exposes VRAM but no hot-spot sensor. FindNamedOrZero (not FindValue) also refuses the
         // first-temperature-of-any-name fallback, which could silently return GPU Core again.
         info.HotspotTemperatureCelsius = FindNamedOrZero(gpu, SensorType.Temperature, "GPU Hot Spot", "Hot Spot");
-        info.UtilisationPercent = FindValue(gpu, SensorType.Load, "GPU Core", "D3D 3D");
+        // Named load sensors only: an unnamed load sensor can measure a different engine, and
+        // presenting it as GPU core load would be confidently wrong.
+        var (gpuLoad, hasGpuLoadSensor) = FindNamed(gpu, SensorType.Load, "GPU Core", "D3D 3D");
+        info.UtilisationPercent = hasGpuLoadSensor ? gpuLoad : double.NaN;
+        info.UtilisationQuality = hasGpuLoadSensor ? MetricQuality.Good : MetricQuality.Unsupported;
         info.PowerDrawWatts = FindValue(gpu, SensorType.Power, "GPU Package", "GPU Power");
         info.VramUsedMb = FindValue(gpu, SensorType.SmallData, "GPU Memory Used", "D3D Dedicated Memory Used");
         info.VramTotalMb = FindValue(gpu, SensorType.SmallData, "GPU Memory Total");
@@ -241,6 +255,24 @@ internal static class HardwareSnapshotMapper
 
         var firstOfType = hardware.Sensors.FirstOrDefault(s => s.SensorType == type);
         return firstOfType?.Value is { } fallback ? (fallback, true) : (0f, false);
+    }
+
+    /// <summary>Strict named lookup for a metric that has exactly one meaningful sensor. Unlike
+    /// <see cref="TryFindValue"/> it never falls back to the first sensor of the type: an unrelated
+    /// sensor is a different measurement, not a substitute for the named one.</summary>
+    private static (float Value, bool Found) FindNamed(IHardware hardware, SensorType type, params string[] nameCandidates)
+    {
+        foreach (var candidate in nameCandidates)
+        {
+            var sensor = hardware.Sensors.FirstOrDefault(s =>
+                s.SensorType == type && s.Name.Contains(candidate, StringComparison.OrdinalIgnoreCase));
+            if (sensor?.Value is { } value)
+            {
+                return (value, true);
+            }
+        }
+
+        return (0f, false);
     }
 
     /// <summary>Like <see cref="FindValue"/> but returns 0 on a miss instead of grabbing the first sensor of the type — for callers that have their own, more targeted fallback.</summary>

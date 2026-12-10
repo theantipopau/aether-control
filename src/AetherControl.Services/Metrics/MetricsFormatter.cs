@@ -12,8 +12,8 @@ namespace AetherControl.Services.Metrics;
 /// unit-testable without a socket or a motherboard.
 /// <para>
 /// Missing sensors are omitted from Prometheus and null in JSON. A sensor that LHM does not expose
-/// is stored as 0 by contract, and exporting that 0 would present an absent reading as a measured
-/// one — the same "confidently wrong" rule the Portrait tiles follow with "--".
+/// is stored as a sentinel (0, or NaN with an Unsupported quality), and exporting that as a measured
+/// number would be confidently wrong — the same rule the Portrait tiles follow with "--".
 /// </para>
 /// </summary>
 public static class MetricsFormatter
@@ -38,15 +38,17 @@ public static class MetricsFormatter
         AppendOptionalGauge(text, "aether_cpu_power_watts", "CPU package power in watts.", snapshot.Cpu.PackagePowerWatts);
         AppendOptionalGauge(text, "aether_cpu_clock_mhz", "CPU effective clock in megahertz.", snapshot.Cpu.ClockSpeedMhz);
         AppendOptionalGauge(text, "aether_cpu_core_voltage_volts", "Measured CPU core voltage in volts.", snapshot.Cpu.CoreVoltage);
-        // Load can genuinely be 0.
-        AppendGauge(text, "aether_cpu_utilisation_percent", "CPU total load in percent.", snapshot.Cpu.UtilisationPercent);
+        // Load can genuinely be 0, but only when the sensor reported it.
+        AppendLoadGauge(text, "aether_cpu_utilisation_percent", "CPU total load in percent.",
+            MetricKind.CpuUtilisation, snapshot.Cpu.UtilisationPercent, snapshot.Cpu.UtilisationQuality);
 
         AppendOptionalGauge(text, "aether_gpu_temperature_celsius", "GPU core temperature in degrees Celsius.", snapshot.Gpu.TemperatureCelsius);
         AppendOptionalGauge(text, "aether_gpu_hotspot_temperature_celsius", "GPU hot-spot temperature in degrees Celsius.", snapshot.Gpu.HotspotTemperatureCelsius);
         AppendOptionalGauge(text, "aether_gpu_power_watts", "GPU package power in watts.", snapshot.Gpu.PowerDrawWatts);
         AppendOptionalGauge(text, "aether_gpu_core_clock_mhz", "GPU core clock in megahertz.", snapshot.Gpu.CoreClockMhz);
         AppendOptionalGauge(text, "aether_gpu_memory_clock_mhz", "GPU memory clock in megahertz.", snapshot.Gpu.MemoryClockMhz);
-        AppendGauge(text, "aether_gpu_utilisation_percent", "GPU core load in percent.", snapshot.Gpu.UtilisationPercent);
+        AppendLoadGauge(text, "aether_gpu_utilisation_percent", "GPU core load in percent.",
+            MetricKind.GpuUtilisation, snapshot.Gpu.UtilisationPercent, snapshot.Gpu.UtilisationQuality);
         // 0% fan is a real zero-RPM state on modern cards.
         AppendGauge(text, "aether_gpu_fan_percent", "GPU fan speed in percent.", snapshot.Gpu.FanSpeedPercent);
 
@@ -112,7 +114,7 @@ public static class MetricsFormatter
             {
                 name = snapshot.Cpu.Name,
                 temperatureC = Optional(snapshot.Cpu.TemperatureCelsius),
-                utilisationPercent = snapshot.Cpu.UtilisationPercent,
+                utilisationPercent = OptionalLoad(MetricKind.CpuUtilisation, snapshot.Cpu.UtilisationPercent, snapshot.Cpu.UtilisationQuality),
                 powerWatts = Optional(snapshot.Cpu.PackagePowerWatts),
                 clockMhz = Optional(snapshot.Cpu.ClockSpeedMhz),
                 coreVoltage = Optional(snapshot.Cpu.CoreVoltage),
@@ -129,7 +131,7 @@ public static class MetricsFormatter
                 name = snapshot.Gpu.Name,
                 temperatureC = Optional(snapshot.Gpu.TemperatureCelsius),
                 hotspotTemperatureC = Optional(snapshot.Gpu.HotspotTemperatureCelsius),
-                utilisationPercent = snapshot.Gpu.UtilisationPercent,
+                utilisationPercent = OptionalLoad(MetricKind.GpuUtilisation, snapshot.Gpu.UtilisationPercent, snapshot.Gpu.UtilisationQuality),
                 powerWatts = Optional(snapshot.Gpu.PowerDrawWatts),
                 vramUsedMb = snapshot.Gpu.VramTotalMb > 0 ? snapshot.Gpu.VramUsedMb : (double?)null,
                 vramTotalMb = snapshot.Gpu.VramTotalMb > 0 ? snapshot.Gpu.VramTotalMb : (double?)null,
@@ -185,6 +187,18 @@ public static class MetricsFormatter
         text.Append("# TYPE ").Append(name).Append(" gauge\n");
         text.Append(name).Append(' ').Append(Format(value)).Append('\n');
     }
+
+    private static void AppendLoadGauge(
+        StringBuilder text, string name, string help, MetricKind metric, double value, MetricQuality quality)
+    {
+        if (MetricReadings.ValueOrNull(metric, value, quality) is { } reading)
+        {
+            AppendGauge(text, name, help, reading);
+        }
+    }
+
+    private static double? OptionalLoad(MetricKind metric, double value, MetricQuality quality) =>
+        MetricReadings.ValueOrNull(metric, value, quality);
 
     private static void AppendOptionalGauge(StringBuilder text, string name, string help, double value)
     {

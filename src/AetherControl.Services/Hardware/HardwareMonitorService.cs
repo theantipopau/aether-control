@@ -1,4 +1,5 @@
 ﻿using System.Diagnostics;
+using AetherControl.Core.Enums;
 using AetherControl.Core.Events;
 using AetherControl.Core.Interfaces;
 using AetherControl.Core.Models;
@@ -452,7 +453,16 @@ public sealed class HardwareMonitorService : IHardwareMonitorService, IFanContro
         }
 
         SmoothClockSpeeds(cpuInfo);
-        cpuInfo.UtilisationPercent = (float)_cpuLoadSmoother.Update(_cpuLoadMedian.Update(cpuInfo.UtilisationPercent));
+        if (cpuInfo.UtilisationQuality == MetricQuality.Good)
+        {
+            cpuInfo.UtilisationPercent = (float)_cpuLoadSmoother.Update(_cpuLoadMedian.Update(cpuInfo.UtilisationPercent));
+        }
+        else
+        {
+            // Never smooth a missing sensor: the filters would turn a carried-over 0 into a
+            // plausible-looking reading that no sensor reported. NaN keeps the shared rule in charge.
+            cpuInfo.UtilisationPercent = double.NaN;
+        }
 
         var gpuInfo = HardwareSnapshotMapper.MapGpu(gpu);
         // Prefer the same "GPU Engine" PDH counter Task Manager's headline GPU% is built from over
@@ -461,10 +471,26 @@ public sealed class HardwareMonitorService : IHardwareMonitorService, IFanContro
         // the same instant, not just noise), and matching what Task Manager shows is what "accurate"
         // means to someone comparing the two side by side. Falls back to the LHM value only when this
         // driver doesn't expose the counter category at all.
-        var gpuLoadPercent = _processRanker.IsGpuEngineCounterAvailable
-            ? _processRanker.GetTotalEngineUtilization()
-            : gpuInfo.UtilisationPercent;
-        gpuInfo.UtilisationPercent = (float)_gpuLoadSmoother.Update(_gpuLoadMedian.Update(gpuLoadPercent));
+        if (_processRanker.IsGpuEngineCounterAvailable)
+        {
+            var engineLoad = _processRanker.GetTotalEngineUtilization();
+            if (double.IsFinite(engineLoad))
+            {
+                // A real PDH sample overrides LHM's differently-measured load sensor. The counter
+                // being available also means a finite 0 is a real idle reading, not a missing one.
+                gpuInfo.UtilisationPercent = engineLoad;
+                gpuInfo.UtilisationQuality = MetricQuality.Good;
+            }
+        }
+
+        if (gpuInfo.UtilisationQuality == MetricQuality.Good)
+        {
+            gpuInfo.UtilisationPercent = (float)_gpuLoadSmoother.Update(_gpuLoadMedian.Update(gpuInfo.UtilisationPercent));
+        }
+        else
+        {
+            gpuInfo.UtilisationPercent = double.NaN;
+        }
 
         var snapshot = new HardwareSnapshot
         {

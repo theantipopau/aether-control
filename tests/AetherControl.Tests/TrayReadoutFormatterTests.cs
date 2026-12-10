@@ -51,6 +51,42 @@ public class TrayReadoutFormatterTests
     }
 
     [Fact]
+    public void Format_MissingLoadQualities_ShowPlaceholder()
+    {
+        var snapshot = new HardwareSnapshot
+        {
+            Cpu = new CpuInfo { UtilisationPercent = 0, UtilisationQuality = MetricQuality.Unsupported },
+            Gpu = new GpuInfo { UtilisationPercent = 0, UtilisationQuality = MetricQuality.Unsupported }
+        };
+
+        var preferences = new List<TrayMetricPreference>
+        {
+            new() { Metric = MetricKind.CpuUtilisation, Enabled = true, Order = 0 },
+            new() { Metric = MetricKind.GpuUtilisation, Enabled = true, Order = 1 }
+        };
+
+        Assert.Equal("CPU --  ·  GPU --", TrayReadoutFormatter.Format(snapshot, preferences));
+    }
+
+    [Fact]
+    public void Format_RealZeroLoad_StillShowsZero()
+    {
+        var snapshot = new HardwareSnapshot
+        {
+            Cpu = new CpuInfo { UtilisationPercent = 0 },
+            Gpu = new GpuInfo { UtilisationPercent = 0 }
+        };
+
+        var preferences = new List<TrayMetricPreference>
+        {
+            new() { Metric = MetricKind.CpuUtilisation, Enabled = true, Order = 0 },
+            new() { Metric = MetricKind.GpuUtilisation, Enabled = true, Order = 1 }
+        };
+
+        Assert.Equal("CPU 0%  ·  GPU 0%", TrayReadoutFormatter.Format(snapshot, preferences));
+    }
+
+    [Fact]
     public void Format_RealZeroRamUtilisation_StillShowsZero()
     {
         var snapshot = new HardwareSnapshot

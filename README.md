@@ -251,7 +251,9 @@ which builds the installer and portable zip into a draft GitHub release.
   doesn't exist for a given board/CPU (e.g. this AMD Ryzen 7 9800X3D exposes
   no real core-voltage sensor on the LibreHardwareMonitor version in use —
   only a VRM-requested VID, not a measurement), the UI hides that card
-  rather than display a plausible-looking wrong number.
+  rather than display a plausible-looking wrong number. Load sensors carry
+  a quality flag too: a real 0% stays 0%, while a missing load sensor shows
+  "--" and is not recorded.
 - **Trace real data before fixing.** More than one "obvious" sensor-mapping
   bug turned out to be a real hardware/OS behaviour (Windows core-parking
   rotating which CPU cores are active at idle looks identical to a flicker

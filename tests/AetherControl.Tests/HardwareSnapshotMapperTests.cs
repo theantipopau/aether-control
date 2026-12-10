@@ -1,3 +1,4 @@
+using AetherControl.Core.Enums;
 using AetherControl.Services.Hardware;
 using AetherControl.Tests.Fakes;
 using LibreHardwareMonitor.Hardware;
@@ -177,11 +178,60 @@ public class HardwareSnapshotMapperTests
     }
 
     [Fact]
+    public void MapCpu_MissingLoadSensor_IsUnsupported_NotZeroLoad()
+    {
+        // A CPU with temperature but no "CPU Total" sensor must not present 0% as an idle
+        // measurement — that is exactly the confidently-wrong case this flag exists to stop.
+        var cpu = new FakeHardware(HardwareType.Cpu, "Generic CPU", sensors:
+        [
+            new FakeSensor(SensorType.Temperature, "Package", 55f),
+        ]);
+
+        var info = HardwareSnapshotMapper.MapCpu(cpu);
+
+        Assert.True(double.IsNaN(info.UtilisationPercent));
+        Assert.Equal(MetricQuality.Unsupported, info.UtilisationQuality);
+    }
+
+    [Fact]
+    public void MapCpu_RealZeroLoad_StaysAGoodReading()
+    {
+        var cpu = new FakeHardware(HardwareType.Cpu, "Generic CPU", sensors:
+        [
+            new FakeSensor(SensorType.Load, "CPU Total", 0f),
+        ]);
+
+        var info = HardwareSnapshotMapper.MapCpu(cpu);
+
+        Assert.Equal(0f, info.UtilisationPercent);
+        Assert.Equal(MetricQuality.Good, info.UtilisationQuality);
+    }
+
+    [Fact]
+    public void MapGpu_UnnamedLoadSensor_IsUnsupported()
+    {
+        // "Some Other Load" is not a GPU core/3D engine reading. Falling back to it would put a
+        // different measurement on the GPU card under the label "utilisation".
+        var gpu = new FakeHardware(HardwareType.GpuAmd, "AMD Radeon RX 9070 XT", sensors:
+        [
+            new FakeSensor(SensorType.Temperature, "GPU Core", 60f),
+            new FakeSensor(SensorType.Load, "Some Other Load", 30f),
+        ]);
+
+        var info = HardwareSnapshotMapper.MapGpu(gpu);
+
+        Assert.True(double.IsNaN(info.UtilisationPercent));
+        Assert.Equal(MetricQuality.Unsupported, info.UtilisationQuality);
+    }
+
+    [Fact]
     public void MapCpu_NullHardware_ReturnsEmptyInfoInsteadOfThrowing()
     {
         var info = HardwareSnapshotMapper.MapCpu(null);
 
         Assert.Equal(0f, info.ClockSpeedMhz);
         Assert.Empty(info.Cores);
+        Assert.True(double.IsNaN(info.UtilisationPercent));
+        Assert.Equal(MetricQuality.Unsupported, info.UtilisationQuality);
     }
 }
