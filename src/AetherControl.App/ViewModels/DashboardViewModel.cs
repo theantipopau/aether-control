@@ -131,6 +131,19 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
         new(snapshotKey: p => p.Pid, viewModelKey: vm => vm.Pid, create: s => new ProcessUsageViewModel(s), apply: (vm, s) => vm.Apply(s),
             maxMissedSyncs: 1); // ranked top-N: a process that dropped out of the top 5 leaves now
 
+    // Copy for the GPU list's empty card. "Nothing using meaningful GPU right now." is only true when
+    // the driver actually exposes the "GPU Engine" counter category: without it GetTopByGpu always
+    // returns an empty list, and the old fixed sentence claimed a measured idle GPU that was never
+    // measured.
+    // Starts neutral because the availability check needs the first ranking tick; the timer is due
+    // immediately, so this shows for at most the first frame rather than stating a guess.
+    private string _gpuProcessesEmptyText = "Checking GPU usage…";
+    public string GpuProcessesEmptyText
+    {
+        get => _gpuProcessesEmptyText;
+        set => SetProperty(ref _gpuProcessesEmptyText, value);
+    }
+
     public ObservableCollection<StorageDriveViewModel> Drives => _drivesSync.Items;
     public ObservableCollection<NamedSensorValueViewModel> MotherboardVoltages => _voltagesSync.Items;
     public ObservableCollection<NamedSensorValueViewModel> MotherboardFanSpeeds => _fanSpeedsSync.Items;
@@ -238,10 +251,17 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
         _lastProcessRankingRunUtc = now;
         var topByCpu = _processRanker.GetTopByCpu(5);
         var topByGpu = _processRanker.GetTopByGpu(5);
+        // Same rule as the missing-sensor work: an absent source is not a zero reading. Some drivers
+        // have no "GPU Engine" category at all, so the empty list there means "never measured", not
+        // "GPU idle" — say so instead of reusing the idle sentence.
+        var gpuEmptyText = _processRanker.IsGpuEngineCounterAvailable
+            ? "Nothing using meaningful GPU right now."
+            : "GPU usage counters are not available on this system.";
         _dispatcherQueue.TryEnqueue(() =>
         {
             _topProcessesSync.Sync(topByCpu);
             _topGpuProcessesSync.Sync(topByGpu);
+            GpuProcessesEmptyText = gpuEmptyText;
         });
     }
 

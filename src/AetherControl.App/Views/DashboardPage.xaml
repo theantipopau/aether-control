@@ -432,7 +432,7 @@
                     <controls:SectionHeader Label="Top Processes — GPU" />
                     <Border Style="{StaticResource CardBorderStyle}" Padding="12"
                             Visibility="{x:Bind ViewModel.TopProcessesByGpu.Count, Mode=OneWay, Converter={StaticResource CollectionEmptyToVisibilityConverter}}">
-                        <TextBlock Text="Nothing using meaningful GPU right now." Style="{StaticResource SecondaryTextStyle}" TextWrapping="Wrap" />
+                        <TextBlock Text="{x:Bind ViewModel.GpuProcessesEmptyText, Mode=OneWay}" Style="{StaticResource SecondaryTextStyle}" TextWrapping="Wrap" />
                     </Border>
                     <ItemsControl ItemsSource="{x:Bind ViewModel.TopProcessesByGpu, Mode=OneWay}">
                         <ItemsControl.ItemsPanel>
