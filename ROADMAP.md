@@ -18,9 +18,10 @@ through LibreHardwareMonitor.
       `LiveCollectionSync`; `RenameFan` updates the row immediately.
 - [x] **Portrait SIZE label stale.** Only the click handler refreshed it, so an edge resize or a MON
       hop left the old preset showing. `OnAppWindowChanged` re-derives it from the live width.
-- [x] **Missing sensors no longer read as zero.** Portrait shows "--" for an absent CPU/GPU
-      temperature, hot spot, power, clock, drive temperature (`TemperatureQuality.Unsupported`) and
-      VRAM/RAM totals. GPU fan percent keeps 0% because zero-RPM is a real state.
+- [x] **Missing sensors no longer read as zero.** Portrait and the Dashboard show "--" for an
+      absent CPU/GPU temperature, hot spot, power, clock, VRAM/RAM totals and network latency; a
+      drive without a SMART sensor says "temp n/a". GPU fan percent keeps 0% because zero-RPM is a
+      real state.
 - [x] **GPU hot spot mapping.** "Memory Junction" (VRAM temperature) was a fallback candidate for
       HOTSPOT. The mapper now uses `FindNamedOrZero` on hot-spot names only, so a card without that
       sensor reports "--" instead of another sensor's number.

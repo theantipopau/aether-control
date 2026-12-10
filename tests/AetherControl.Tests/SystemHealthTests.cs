@@ -54,4 +54,25 @@ public class SystemHealthTests
     {
         Assert.Equal(HealthLevel.Warning, SystemHealth.Evaluate(80, 0, 40, false).Level);
     }
+
+    [Fact]
+    public void OneMissingTemperature_DoesNotClaimAllReadingsNormal()
+    {
+        // The dashboard passes NaN for an absent sensor. A clean verdict must name what was not
+        // measured instead of claiming both temperatures were within range.
+        var result = SystemHealth.Evaluate(61, double.NaN, 60, motherboardStale: false);
+
+        Assert.Equal(HealthLevel.Normal, result.Level);
+        Assert.Equal("Known readings normal", result.Title);
+        Assert.Contains("Not reported: GPU temperature", result.Detail);
+    }
+
+    [Fact]
+    public void MissingMemory_IsNamedAsNotReported()
+    {
+        var result = SystemHealth.Evaluate(61, 45, double.NaN, motherboardStale: false);
+
+        Assert.Equal(HealthLevel.Normal, result.Level);
+        Assert.Contains("Not reported: memory usage", result.Detail);
+    }
 }

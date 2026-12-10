@@ -62,7 +62,7 @@ public sealed partial class DashboardPage : Page
     private void OnExternalIpTapped(object sender, Microsoft.UI.Xaml.Input.TappedRoutedEventArgs e) =>
         ViewModel.IsExternalIpRevealed = !ViewModel.IsExternalIpRevealed;
 
-    public static string FormatOneDecimal(double value) => double.IsFinite(value) ? value.ToString("F1") : "—";
+    public static string FormatOneDecimal(double value) => double.IsFinite(value) ? value.ToString("F1") : "--";
 
     // Quick actions navigate the shell's own Frame — MainWindow's Frame.Navigated handler then moves
     // the nav highlight, so these stay in sync with the menu without knowing about it.

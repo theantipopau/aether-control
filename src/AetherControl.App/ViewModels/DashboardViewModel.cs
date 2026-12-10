@@ -143,7 +143,7 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
     // I/O chip's own Vcore reading when that happens (same physical rail, different sensor group);
     // this stays 0 — hiding the card rather than showing "0.00V" — only when neither source has a
     // real reading at all.
-    public bool HasCpuVoltage => CpuVoltage > 0;
+    public bool HasCpuVoltage => double.IsFinite(CpuVoltage) && CpuVoltage > 0;
 
     partial void OnCpuVoltageChanged(double value) => OnPropertyChanged(nameof(HasCpuVoltage));
 
@@ -249,35 +249,43 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
         _dispatcherQueue.TryEnqueue(() => Apply(e.Snapshot));
     }
 
+    // Missing sensors are stored as 0 by contract (see HardwareSnapshotMapper). The dashboard maps
+    // those to NaN so MetricCard/RadialGauge state "--" instead of a fabricated 0 — the same rule
+    // Portrait Mode follows. Values that can legitimately be 0 (load, fan speed, network throughput)
+    // keep their real zero.
+    private static double PositiveOrMissing(double value) => value > 0 ? value : double.NaN;
+
     private void Apply(HardwareSnapshot snapshot)
     {
         CpuName = snapshot.Cpu.Name;
-        CpuTemperature = snapshot.Cpu.TemperatureCelsius;
-        CpuPackagePower = snapshot.Cpu.PackagePowerWatts;
+        CpuTemperature = PositiveOrMissing(snapshot.Cpu.TemperatureCelsius);
+        CpuPackagePower = PositiveOrMissing(snapshot.Cpu.PackagePowerWatts);
         CpuUtilisation = snapshot.Cpu.UtilisationPercent;
-        CpuClockSpeed = snapshot.Cpu.ClockSpeedMhz;
-        CpuVoltage = snapshot.Cpu.CoreVoltage;
+        CpuClockSpeed = PositiveOrMissing(snapshot.Cpu.ClockSpeedMhz);
+        CpuVoltage = PositiveOrMissing(snapshot.Cpu.CoreVoltage);
         _cpuUsageHistory.Add(snapshot.Cpu.UtilisationPercent);
         CpuUsageHistory = _cpuUsageHistory.Snapshot();
 
         GpuName = snapshot.Gpu.Name;
-        GpuTemperature = snapshot.Gpu.TemperatureCelsius;
-        GpuHotspotTemperature = snapshot.Gpu.HotspotTemperatureCelsius;
+        GpuTemperature = PositiveOrMissing(snapshot.Gpu.TemperatureCelsius);
+        GpuHotspotTemperature = PositiveOrMissing(snapshot.Gpu.HotspotTemperatureCelsius);
         GpuUtilisation = snapshot.Gpu.UtilisationPercent;
-        GpuPowerDraw = snapshot.Gpu.PowerDrawWatts;
-        GpuVramUsedMb = snapshot.Gpu.VramUsedMb;
+        GpuPowerDraw = PositiveOrMissing(snapshot.Gpu.PowerDrawWatts);
+        GpuVramUsedMb = snapshot.Gpu.VramTotalMb > 0 ? snapshot.Gpu.VramUsedMb : double.NaN;
         GpuFanSpeedPercent = snapshot.Gpu.FanSpeedPercent;
         _gpuUsageHistory.Add(snapshot.Gpu.UtilisationPercent);
         GpuUsageHistory = _gpuUsageHistory.Snapshot();
 
-        RamUsedGb = snapshot.Memory.UsedBytes / 1024 / 1024 / 1024;
-        RamAvailableGb = snapshot.Memory.AvailableBytes / 1024 / 1024 / 1024;
-        RamUtilisationPercent = snapshot.Memory.UtilisationPercent;
-        RamSpeedMhz = snapshot.Memory.SpeedMhz;
+        var memory = snapshot.Memory;
+        var hasMemory = memory.TotalBytes > 0;
+        RamUsedGb = hasMemory ? memory.UsedBytes / 1024 / 1024 / 1024 : double.NaN;
+        RamAvailableGb = hasMemory ? memory.AvailableBytes / 1024 / 1024 / 1024 : double.NaN;
+        RamUtilisationPercent = hasMemory ? memory.UtilisationPercent : double.NaN;
+        RamSpeedMhz = PositiveOrMissing(memory.SpeedMhz);
 
         NetworkUploadMbps = snapshot.Network.UploadKbps / 1000;
         NetworkDownloadMbps = snapshot.Network.DownloadKbps / 1000;
-        NetworkLatencyMs = snapshot.Network.LatencyMs;
+        NetworkLatencyMs = PositiveOrMissing(snapshot.Network.LatencyMs);
         NetworkExternalIp = string.IsNullOrEmpty(snapshot.Network.ExternalIpAddress) ? "—" : snapshot.Network.ExternalIpAddress;
 
         _drivesSync.Sync(snapshot.Drives);

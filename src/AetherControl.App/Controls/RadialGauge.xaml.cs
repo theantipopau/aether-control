@@ -113,8 +113,29 @@ public sealed partial class RadialGauge : UserControl
     private static void OnValueChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
         var gauge = (RadialGauge)d;
-        gauge._tween.AnimateTo((double)e.NewValue);
+        var value = (double)e.NewValue;
         gauge.UpdateAutomationName();
+
+        if (!double.IsFinite(value))
+        {
+            gauge.ShowUnavailable();
+            return;
+        }
+
+        gauge._tween.AnimateTo(value);
+    }
+
+    /// <summary>No sensor reading: keep the track and ticks (the gauge still reads as a gauge)
+    /// but clear the arc and state "--", matching Portrait Mode. Stops the tween first so its next
+    /// frame cannot paint the old number back over the placeholder.</summary>
+    private void ShowUnavailable()
+    {
+        _tween.Cancel();
+        ValueText.Text = "--";
+        FillPath.Data = null;
+        GlowPath.Data = null;
+        NeedleDot.Visibility = Visibility.Collapsed;
+        UpdateTicks(0);
     }
 
     private static void OnToneChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
@@ -135,7 +156,8 @@ public sealed partial class RadialGauge : UserControl
             MetricTone.Hot => ", hot",
             _ => string.Empty
         };
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(this, $"{Label}: {Value.ToString(_format)} {Unit}{state}".Trim());
+        var reading = double.IsFinite(Value) ? $"{Value.ToString(_format)} {Unit}" : "not available";
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(this, $"{Label}: {reading}{state}".Trim());
     }
 
     private void OnTweenUpdate(double animatedValue)

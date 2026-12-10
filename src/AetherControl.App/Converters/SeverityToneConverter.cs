@@ -18,7 +18,8 @@ public sealed class SeverityToneConverter : IValueConverter
 
     public object Convert(object value, Type targetType, object parameter, string language)
     {
-        if (value is not double numericValue)
+        // NaN is the dashboard's "no reading" signal — neutral, never a made-up cool/warm state.
+        if (value is not double numericValue || !double.IsFinite(numericValue))
         {
             return MetricTone.Neutral;
         }

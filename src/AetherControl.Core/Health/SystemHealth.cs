@@ -31,22 +31,34 @@ public static class SystemHealth
                 "No CPU or GPU temperature reported yet. Aether needs administrator rights to read most sensors.");
         }
 
+        var hasRam = ramPercent > 0;
+        var missingReadings = new List<string>(3);
+        if (!hasCpu) missingReadings.Add("CPU temperature");
+        if (!hasGpu) missingReadings.Add("GPU temperature");
+        if (!hasRam) missingReadings.Add("memory usage");
+        var allMeasured = missingReadings.Count == 0;
+
         var issues = new List<(HealthLevel Level, string Text)>();
         Rate(issues, hasCpu, cpuTempC, TempWarn, TempCritical, v => $"CPU at {v:F0} °C");
         Rate(issues, hasGpu, gpuTempC, TempWarn, TempCritical, v => $"GPU at {v:F0} °C");
-        Rate(issues, ramPercent > 0, ramPercent, RamWarn, RamCritical, v => $"memory {v:F0}% used");
+        Rate(issues, hasRam, ramPercent, RamWarn, RamCritical, v => $"memory {v:F0}% used");
 
         var level = issues.Count == 0 ? HealthLevel.Normal : issues.Max(i => i.Level);
         var title = level switch
         {
             HealthLevel.Critical => "Running hot",
             HealthLevel.Warning => "Under load",
-            // A clean verdict over stale board data would read as fully healthy; say which half is known.
-            _ => motherboardStale ? "Normal · board sensors stale" : "All readings normal"
+            // A clean verdict over stale board data would read as fully healthy; so would "all readings"
+            // when a sensor never reported. Say exactly which half is known.
+            _ => motherboardStale ? "Normal · board sensors stale"
+                : allMeasured ? "All readings normal"
+                : "Known readings normal"
         };
 
         var detail = issues.Count == 0
-            ? "Temperatures and memory are within normal range."
+            ? allMeasured
+                ? "Temperatures and memory are within normal range."
+                : $"Known readings are within normal range. Not reported: {string.Join(", ", missingReadings)}."
             : string.Join(" · ", issues.OrderByDescending(i => i.Level).Select(i => Capitalise(i.Text))) + ".";
 
         if (motherboardStale)

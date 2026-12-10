@@ -23,6 +23,11 @@ internal sealed class NumberTween(Action<double> onUpdate)
 
     public double Current => _state.Current;
 
+    /// <summary>Stops an in-flight animation without repainting — used when a reading goes
+    /// missing, so the next frame cannot overwrite the card's "--" placeholder with the old
+    /// number. A later <see cref="AnimateTo"/> resumes from the last painted value.</summary>
+    public void Cancel() => Stop();
+
     public void AnimateTo(double target)
     {
         switch (_state.SetTarget(target))

@@ -33,8 +33,11 @@ public sealed partial class MetricCard : UserControl
     public static readonly DependencyProperty UnitProperty =
         DependencyProperty.Register(nameof(Unit), typeof(string), typeof(MetricCard), new PropertyMetadata(string.Empty, OnUnitChanged));
 
+    // A distinct non-finite "unset" sentinel, not NaN: NaN is the missing-sensor value bindings
+    // set, and a NaN default would make x:Bind's first NaN assignment a no-op (leaving the card
+    // blank). Infinity always differs from a real reading or NaN, so the first update paints.
     public static readonly DependencyProperty NumericValueProperty =
-        DependencyProperty.Register(nameof(NumericValue), typeof(double), typeof(MetricCard), new PropertyMetadata(double.NaN, OnNumericValueChanged));
+        DependencyProperty.Register(nameof(NumericValue), typeof(double), typeof(MetricCard), new PropertyMetadata(double.PositiveInfinity, OnNumericValueChanged));
 
     public static readonly DependencyProperty FormatProperty =
         DependencyProperty.Register(nameof(Format), typeof(string), typeof(MetricCard), new PropertyMetadata("F0", OnFormatChanged));
@@ -197,6 +200,15 @@ public sealed partial class MetricCard : UserControl
         var isDiagnosticCard = !string.IsNullOrEmpty(card.DiagnosticTag);
         card.UpdateAutomationName(); // once per reading (the tween target), never per animation frame
 
+        if (!double.IsFinite(newValue))
+        {
+            // An absent sensor is not a reading: show the same "--" Portrait Mode uses. Stop any
+            // in-flight glide first so its next frame cannot repaint the old number over it.
+            card._valueTween.Cancel();
+            card.ValueText.Text = "--";
+            return;
+        }
+
         if (isDiagnosticCard && StorageDiagnostics.TraceEnabled)
         {
             UiValueTraceLog.Write(card.DiagnosticTag, card._instanceId,
@@ -218,10 +230,14 @@ public sealed partial class MetricCard : UserControl
     }
 
     private static string FormatSafely(double value, string format) =>
-        double.IsFinite(value) ? value.ToString(format) : "—";
+        double.IsFinite(value) ? value.ToString(format) : "--";
 
-    private static void OnProgressChanged(DependencyObject d, DependencyPropertyChangedEventArgs e) =>
-        ((MetricCard)d)._progressTween.AnimateTo((double)e.NewValue);
+    private static void OnProgressChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
+    {
+        var value = (double)e.NewValue;
+        // A missing reading leaves the meter empty rather than keeping a stale fill.
+        ((MetricCard)d)._progressTween.AnimateTo(double.IsFinite(value) ? value : 0);
+    }
 
     private static void OnIconGlyphChanged(DependencyObject d, DependencyPropertyChangedEventArgs e)
     {
@@ -281,7 +297,9 @@ public sealed partial class MetricCard : UserControl
     /// every animation frame.</summary>
     private void UpdateAutomationName()
     {
-        var value = double.IsFinite(NumericValue) ? FormatSafely(NumericValue, _format) : Value;
+        var value = double.IsFinite(NumericValue)
+            ? FormatSafely(NumericValue, _format)
+            : string.IsNullOrEmpty(Value) ? "--" : Value;
         var state = Tone switch
         {
             MetricTone.Warm => ", warm",
