@@ -6,6 +6,7 @@ using AetherControl.Core.Models;
 using AetherControl.Core.Updates;
 using AetherControl.Services.Updates;
 using AetherControl.Services.Hardware;
+using AetherControl.Services.Metrics;
 using AetherControl.Services.Optimisation;
 using CommunityToolkit.Mvvm.ComponentModel;
 using CommunityToolkit.Mvvm.Input;
@@ -30,6 +31,8 @@ public sealed partial class SettingsViewModel : ObservableObject
     private readonly ISettingsService _settingsService;
     private readonly AlertSettingsStore _alertSettingsStore;
     private readonly ThermalAuraSettingsStore _auraSettingsStore;
+    private readonly MetricsServerSettingsStore _metricsSettingsStore;
+    private readonly LocalMetricsServer _metricsServer;
     private readonly AutostartService _autostartService;
     private readonly AetherControl.Core.Alerts.AlertLog _alertLog;
 
@@ -51,6 +54,9 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private bool temperatureAlertsEnabled;
     [ObservableProperty] private bool mainGlowEnabled;
     [ObservableProperty] private bool portraitGlowEnabled;
+    [ObservableProperty] private bool localApiEnabled;
+    [ObservableProperty] private double localApiPort = LocalMetricsServer.DefaultPort;
+    [ObservableProperty] private string localApiStatusText = "Off.";
     // Index into PortraitSkinApplier.Skins (ComboBox binds SelectedIndex — SelectedItem's object
     // type won't TwoWay-bind under x:Bind, same reason as the fan-curve preset picker).
     [ObservableProperty] private int portraitSkinIndex;
@@ -77,8 +83,16 @@ public sealed partial class SettingsViewModel : ObservableObject
     public string RuntimeText { get; } = $".NET {Environment.Version} · {System.Runtime.InteropServices.RuntimeInformation.OSDescription}";
 
     public SettingsViewModel(ISettingsService settingsService, AlertSettingsStore alertSettingsStore, ThermalAuraSettingsStore auraSettingsStore, AutostartService autostartService,
-        IUpdateCheckService updateCheckService, AetherControl.Core.Alerts.AlertLog alertLog, AetherControl.Services.Processes.RtssOverlayService rtssOverlay)
+        IUpdateCheckService updateCheckService, AetherControl.Core.Alerts.AlertLog alertLog, AetherControl.Services.Processes.RtssOverlayService rtssOverlay,
+        MetricsServerSettingsStore metricsSettingsStore, LocalMetricsServer metricsServer)
     {
+        _metricsSettingsStore = metricsSettingsStore;
+        _metricsServer = metricsServer;
+        LocalApiEnabled = metricsSettingsStore.Current.Enabled;
+        LocalApiPort = metricsSettingsStore.Current.Port;
+        // The server is started by App.OnLaunched; this reports what is actually live, not what
+        // the saved switch says (and includes the reason when a bind failed).
+        LocalApiStatusText = metricsServer.StatusMessage;
         _updateCheckService = updateCheckService;
         _rtssOverlay = rtssOverlay;
         _alertLog = alertLog;
@@ -178,6 +192,22 @@ public sealed partial class SettingsViewModel : ObservableObject
             PortraitGlowEnabled = PortraitGlowEnabled
         });
 
+        // NumberBox can hand back NaN for an empty box — fall back to the default rather than
+        // casting NaN to an undefined port number.
+        var apiPort = double.IsFinite(LocalApiPort)
+            ? (int)Math.Clamp(LocalApiPort, 1024, 65535)
+            : LocalMetricsServer.DefaultPort;
+        _metricsSettingsStore.Save(new MetricsServerSettings
+        {
+            Enabled = LocalApiEnabled,
+            Port = apiPort
+        });
+        // Applies live: switching it on starts the listener without a restart, switching it off
+        // releases the port. The text below reports what actually happened, including a bind
+        // failure, so an enabled-but-off API is never silent.
+        _metricsServer.Apply(LocalApiEnabled, apiPort);
+        LocalApiStatusText = _metricsServer.StatusMessage;
+
         // Aether Control's own custom-styled elements (gauges, cards, hover borders) pick up the
         // new accent immediately since they share one mutated brush instance; stock WinUI controls
         // (buttons, switches, the nav selection pill) derive from SystemAccentColor through
@@ -185,7 +215,9 @@ public sealed partial class SettingsViewModel : ObservableObject
         AccentPalette.Apply(updated.Accent);
         // Skins mutate shared brushes, so this lands instantly — including an open Portrait window.
         Theming.PortraitSkinApplier.Apply(updated.PortraitSkin);
-        StatusMessage = "Settings saved. Restart Aether Control for the new accent colour to fully apply everywhere.";
+        StatusMessage = LocalApiEnabled && !_metricsServer.IsRunning
+            ? $"Settings saved, but the local monitoring API did not start: {_metricsServer.StatusMessage}"
+            : "Settings saved. Restart Aether Control for the new accent colour to fully apply everywhere.";
     }
 
     /// <summary>Fires the exact toast + AlertLog path a real temperature trip uses, so the whole

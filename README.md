@@ -94,8 +94,10 @@ buttons never clip at the smallest preset.
   (not just a name and a toggle), with an at-a-glance high-impact count.
 - **Fan Control** — reads *and writes* motherboard PWM fan headers directly
   via LibreHardwareMonitor, with a 20% safety floor and automatic revert to
-  BIOS control on exit. Warns you if vendor fan software is fighting for the
-  same ports instead of failing silently.
+  BIOS control on exit. Preset curves follow either CPU package or GPU core
+  temperature, so case fans can ramp with the graphics card during games.
+  Warns you if vendor fan software is fighting for the same ports instead of
+  failing silently.
 - **Gaming Profile** — Game Mode + High Performance power plan, fully
   reversible.
 - **Game Profiles** — track a game's executable; Gaming Profile applies the
@@ -148,11 +150,18 @@ overlay can read on its own. FPS is read from RTSS when it's running. If
 another program is reading the same motherboard sensor chip (Armoury Crate,
 iCUE, HWiNFO, FanControl…), the Overview names it.
 
-### Plugin framework
+### Local monitoring API (optional)
+An opt-in, loopback-only endpoint with no control surface. `/metrics` serves
+Prometheus text and `/api/v1/snapshot` serves the same readings as JSON, so
+Grafana, Home Assistant or a small script can use the data without another
+sensor program. It is off by default and bound to 127.0.0.1 only, so nothing
+is exposed to the network.
+
+### Plugin framework (scaffold)
 `IAetherPlugin` plus optional capability interfaces
 (`IDashboardWidgetProvider`, `ITrayMetricProvider`, `IOptimisationTaskProvider`).
-Each plugin loads into its own collectible `AssemblyLoadContext` — add or
-remove one without restarting or touching the core app.
+The loader and a sample project exist, but startup does not call the loader
+yet — treat this as groundwork, not a working extension point.
 
 ## What's here
 

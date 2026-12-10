@@ -4,6 +4,7 @@ using AetherControl.Core.Interfaces;
 using AetherControl.Services;
 using AetherControl.Services.Infrastructure;
 using AetherControl.Services.Hardware;
+using AetherControl.Services.Metrics;
 using Microsoft.Extensions.DependencyInjection;
 using Microsoft.Extensions.Hosting;
 using Microsoft.Extensions.Logging;
@@ -88,6 +89,11 @@ public partial class App : Application
         await settings.InitializeAsync();
         AccentPalette.Apply(settings.Current.Accent);
         LoggingSettings.Apply(settings.Current.LoggingEnabled, settings.Current.LogLevel);
+
+        // Opt-in read-only loopback endpoint. Applying the saved state here means a changed port or
+        // a disabled server takes effect on the next launch, and Settings can re-apply it live.
+        var metrics = Services.GetRequiredService<MetricsServerSettingsStore>().Current;
+        Services.GetRequiredService<LocalMetricsServer>().Apply(metrics.Enabled, metrics.Port);
 
         var hardwareMonitor = Services.GetRequiredService<IHardwareMonitorService>();
         hardwareMonitor.Start(TimeSpan.FromMilliseconds(settings.Current.DashboardRefreshMs));
@@ -176,5 +182,7 @@ public partial class App : Application
         Services.GetRequiredService<IGameProfileService>().Dispose();
         // Clears our RTSS slot, so the overlay doesn't keep showing frozen board readings after exit.
         Services.GetRequiredService<AetherControl.Services.Processes.RtssOverlayService>().Dispose();
+        // Releases the loopback port before the process exits.
+        Services.GetRequiredService<LocalMetricsServer>().Dispose();
     }
 }

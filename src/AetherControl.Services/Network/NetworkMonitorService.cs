@@ -44,6 +44,11 @@ public sealed class NetworkMonitorService : INetworkMonitorService
     private string _externalIp = string.Empty;
     private TimeSpan _minimumInterval = TimeSpan.Zero;
     private bool _baselineSeeded;
+    // 0 = idle, 1 = a sample is running. A blocking ICMP send can take its full 1 s timeout, so a
+    // second timer callback could otherwise start while the first is still inside Ping.Send — the
+    // shared Ping object then throws "An asynchronous call is already in progress" (live log,
+    // 2026-11-15 15:15:19). One sample at a time; an overlapping tick is skipped, not queued.
+    private int _sampling;
 
     public NetworkMonitorService(ILogger<NetworkMonitorService> logger, HttpClient httpClient)
     {
@@ -79,6 +84,11 @@ public sealed class NetworkMonitorService : INetworkMonitorService
 
     private void SafeSample()
     {
+        if (Interlocked.Exchange(ref _sampling, 1) == 1)
+        {
+            return;
+        }
+
         try
         {
             Sample();
@@ -86,6 +96,10 @@ public sealed class NetworkMonitorService : INetworkMonitorService
         catch (Exception ex)
         {
             _logger.LogWarning(ex, "Network sampling failed");
+        }
+        finally
+        {
+            Interlocked.Exchange(ref _sampling, 0);
         }
     }
 

@@ -5,13 +5,13 @@ Projects: `src/AetherControl.{App,Core,Data,Services,Plugins.*}`, tests in `test
 Phase history and open items live in `ROADMAP.md` — add a phase entry for significant work.
 
 ## Build & test
-- The App head needs Visual Studio's MSBuild **18+** (VS 2026) with the Windows application
-  development workload (PRI tasks, XAML compiler) to resolve the .NET 10 SDK from `global.json`.
-  This machine has VS2022 / MSBuild 17.14, so it can't build the head locally (checked 2026-10-26).
-  Plain `dotnet build`/`dotnet publish` does not work for the head either: a publish skips the PRI
-  step and ships without `AetherControl.pri`, and the app then dies at startup with
+- **The App head builds locally** with
+  `dotnet build src/AetherControl.App/AetherControl.App.csproj -c Release -p:Platform=x64`
+  (verified 2026-12-10 on VS2022 17.14 + .NET 10 SDK: 0 errors, fresh `AetherControl.pri`).
+  Warnings are pre-existing analyser/AOT notes (MVVMTK0045, CA1416). `dotnet publish` is still NOT the release path:
+  it skips the PRI step and ships without `AetherControl.pri`, and the app then dies at startup with
   "Cannot find a resource with the given key: AetherAccentBrush" (the 0.9.6 portable zip).
-  Command: `msbuild src/AetherControl.App/AetherControl.App.csproj -restore -p:Configuration=Release -p:Platform=x64`
+  Release command: `msbuild src/AetherControl.App/AetherControl.App.csproj -restore -p:Configuration=Release -p:Platform=x64`
   (always `Platform=x64`; AnyCPU fails). CI's `app-build` job runs it and uploads `AetherControl-x64-Release`.
 - Releases: bump `<Version>` in the App csproj, then push tag `vX.Y.Z` (must match).
   `.github/workflows/release.yml` builds, checks the `.pri` is present, builds the Inno Setup installer

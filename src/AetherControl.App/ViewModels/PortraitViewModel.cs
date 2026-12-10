@@ -1,5 +1,6 @@
 ﻿using System.Collections.ObjectModel;
 using AetherControl.Core.Collections;
+using AetherControl.Core.Enums;
 using AetherControl.Core.Events;
 using AetherControl.Core.Interfaces;
 using AetherControl.Core.Models;
@@ -82,11 +83,21 @@ public sealed partial class PortraitViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string fansStaleText = string.Empty;
     private static readonly TimeSpan StaleThreshold = TimeSpan.FromSeconds(3);
 
-    // Persistent, mutated in place (see ObservableCollectionMergeExtensions) — reassigning the
-    // reference every poll (as these were before) forces the bound ItemsControl to recreate every
-    // row from scratch each time, which for Fans meant a mid-rename TextBox got its in-progress
-    // edit wiped roughly every second.
-    public ObservableCollection<PortraitFanRow> Fans { get; } = [];
+    // Long-lived rows, updated in place. Plain MergeFrom replaced the whole record whenever the
+    // rounded RPM changed, and a Replace tears down the bound TextBox — so a rename typed while a
+    // fan was ramping lost its edit. LiveCollectionSync keeps the same row instance and raises
+    // PropertyChanged only for the field that actually changed.
+    private readonly LiveCollectionSync<PortraitFanRow, PortraitFanSnapshot, string> _fansSync =
+        new(snapshotKey: f => f.FanId, viewModelKey: f => f.FanId,
+            create: f => new PortraitFanRow(f.FanId, f.DisplayName, f.RpmText),
+            apply: (row, f) =>
+            {
+                row.DisplayName = f.DisplayName;
+                row.RpmText = f.RpmText;
+            },
+            maxMissedSyncs: 1); // a header that read 0 RPM (unpopulated) leaves now
+
+    public ObservableCollection<PortraitFanRow> Fans => _fansSync.Items;
 
     // Long-lived per-process view models (see StorageDriveViewModel's doc comment for why) — a
     // process that stays in the ranking across polls has a CpuPercent/GpuPercent that legitimately
@@ -125,7 +136,18 @@ public sealed partial class PortraitViewModel : ObservableObject, IDisposable
         _processRankingTimer = new Timer(_ => RefreshTopProcesses(), null, TimeSpan.Zero, ProcessRankingInterval);
     }
 
-    public void RenameFan(string fanId, string newLabel) => _fanLabelStore.SetLabel(fanId, newLabel);
+    public void RenameFan(string fanId, string newLabel)
+    {
+        _fanLabelStore.SetLabel(fanId, newLabel);
+        // Reflect the save immediately so the row does not show the old name until the next poll.
+        foreach (var row in Fans)
+        {
+            if (row.FanId == fanId)
+            {
+                row.DisplayName = _fanLabelStore.GetLabel(fanId, fanId);
+            }
+        }
+    }
 
     private void OnSnapshotUpdated(object? sender, SensorsUpdatedEventArgs e) =>
         _dispatcherQueue.TryEnqueue(() => Apply(e.Snapshot));
@@ -139,10 +161,10 @@ public sealed partial class PortraitViewModel : ObservableObject, IDisposable
         CpuUsageText = $"{cpu.UtilisationPercent:F0}%";
         _cpuHistory.Add(cpu.UtilisationPercent);
         CpuUsageHistory = _cpuHistory.Snapshot();
-        CpuTempText = $"{cpu.TemperatureCelsius:F0}°C";
+        CpuTempText = FormatTemperature(cpu.TemperatureCelsius);
         CpuTempSeverity = PortraitSeverityThresholds.ForTemp(cpu.TemperatureCelsius);
-        CpuClockText = $"{cpu.ClockSpeedMhz:F0} MHz";
-        CpuPowerText = $"{cpu.PackagePowerWatts:F0} W";
+        CpuClockText = FormatClock(cpu.ClockSpeedMhz);
+        CpuPowerText = FormatPower(cpu.PackagePowerWatts);
 
         var gpu = snapshot.Gpu;
         GpuName = gpu.Name;
@@ -151,26 +173,32 @@ public sealed partial class PortraitViewModel : ObservableObject, IDisposable
         GpuUsageText = $"{gpu.UtilisationPercent:F0}%";
         _gpuHistory.Add(gpu.UtilisationPercent);
         GpuUsageHistory = _gpuHistory.Snapshot();
-        GpuTempText = $"{gpu.TemperatureCelsius:F0}°C";
+        GpuTempText = FormatTemperature(gpu.TemperatureCelsius);
         GpuTempSeverity = PortraitSeverityThresholds.ForTemp(gpu.TemperatureCelsius);
-        GpuHotspotText = $"{gpu.HotspotTemperatureCelsius:F0}°C";
+        GpuHotspotText = FormatTemperature(gpu.HotspotTemperatureCelsius);
         GpuHotspotSeverity = PortraitSeverityThresholds.ForTemp(gpu.HotspotTemperatureCelsius);
+        // Fan percent stays as measured: 0% is a real zero-RPM state, not a missing sensor.
         GpuFanText = $"{gpu.FanSpeedPercent:F0}%";
-        GpuWattageText = $"{gpu.PowerDrawWatts:F0} W";
-        GpuCoreClockText = $"{gpu.CoreClockMhz:F0} MHz";
-        GpuMemClockText = $"{gpu.MemoryClockMhz:F0} MHz";
-        VramUsedText = $"{gpu.VramUsedMb / 1024:F1} GB";
+        GpuWattageText = FormatPower(gpu.PowerDrawWatts);
+        GpuCoreClockText = FormatClock(gpu.CoreClockMhz);
+        GpuMemClockText = FormatClock(gpu.MemoryClockMhz);
+        VramUsedText = gpu.VramTotalMb > 0 ? $"{gpu.VramUsedMb / 1024:F1} GB" : "--";
         VramPercent = gpu.VramTotalMb <= 0 ? 0 : gpu.VramUsedMb / gpu.VramTotalMb * 100.0;
 
         var memory = snapshot.Memory;
-        RamUsedText = $"{memory.UsedBytes / 1024 / 1024 / 1024:F1} GB";
+        RamUsedText = memory.TotalBytes > 0 ? $"{memory.UsedBytes / 1024 / 1024 / 1024:F1} GB" : "--";
         RamPercent = memory.UtilisationPercent;
         RamSeverity = PortraitSeverityThresholds.ForPercent(memory.UtilisationPercent);
 
         var primaryDrive = snapshot.Drives.FirstOrDefault();
         if (primaryDrive is not null)
         {
-            DriveTempText = $"{primaryDrive.TemperatureCelsius:F0}°C";
+            // A drive with no SMART temperature sensor reports 0 °C by contract
+            // (TemperatureQuality.Unsupported). Painting that as "0°C" was the same
+            // confidently-wrong pattern as the old VID voltage — "--" says the reading does not exist.
+            DriveTempText = primaryDrive.TemperatureQuality == MetricQuality.Unsupported
+                ? "--"
+                : FormatTemperature(primaryDrive.TemperatureCelsius);
             DriveTempSeverity = PortraitSeverityThresholds.ForTemp(primaryDrive.TemperatureCelsius, warn: 50, critical: 60);
         }
 
@@ -189,9 +217,9 @@ public sealed partial class PortraitViewModel : ObservableObject, IDisposable
         // accepted tradeoff for a smaller, real-signal-only list.
         var fanRows = snapshot.Motherboard.FanSpeeds
             .Where(f => f.Value > 0)
-            .Select(f => new PortraitFanRow(f.Name, _fanLabelStore.GetLabel(f.Name, f.Name), $"{f.Value:F0} RPM"))
+            .Select(f => new PortraitFanSnapshot(f.Name, _fanLabelStore.GetLabel(f.Name, f.Name), $"{f.Value:F0} RPM"))
             .ToList();
-        Fans.MergeFrom(fanRows, f => f.FanId);
+        _fansSync.Sync(fanRows);
         FansStaleText = snapshot.MotherboardAge > StaleThreshold
             ? $"STALE · {snapshot.MotherboardAge.TotalSeconds:F0}s old"
             : string.Empty;
@@ -222,6 +250,13 @@ public sealed partial class PortraitViewModel : ObservableObject, IDisposable
         });
     }
 
+    // Missing sensors map to 0 by contract. Painting "0°C" / "0 W" / "0 MHz" makes an absent sensor
+    // look like a real reading, so the glanceable panel states "--" instead — the same rule the
+    // drive tile already followed for a missing SMART sensor.
+    private static string FormatTemperature(double celsius) => celsius > 0 ? $"{celsius:F0}°C" : "--";
+    private static string FormatPower(double watts) => watts > 0 ? $"{watts:F0} W" : "--";
+    private static string FormatClock(double megahertz) => megahertz > 0 ? $"{megahertz:F0} MHz" : "--";
+
     public void Dispose()
     {
         _hardwareMonitor.SnapshotUpdated -= OnSnapshotUpdated;
@@ -232,7 +267,25 @@ public sealed partial class PortraitViewModel : ObservableObject, IDisposable
     }
 }
 
-/// <summary>A fan RPM readout paired with its (possibly user-renamed) display label. <c>FanId</c>
-/// is the stable underlying sensor name used as the <see cref="FanLabelStore"/> key — renaming
+/// <summary>A fan RPM readout paired with its (possibly user-renamed) display label. Long-lived and
+/// mutable on purpose: <see cref="LiveCollectionSync{TViewModel,TSnapshot,TKey}"/> updates these in
+/// place, so a rename typed into the row's TextBox is not wiped when the fan's RPM changes.
+/// <c>FanId</c> is the stable sensor name used as the <see cref="FanLabelStore"/> key — renaming
 /// never touches it, only <see cref="DisplayName"/>.</summary>
-public sealed record PortraitFanRow(string FanId, string DisplayName, string RpmText);
+public sealed partial class PortraitFanRow : ObservableObject
+{
+    public string FanId { get; }
+
+    [ObservableProperty] private string displayName;
+    [ObservableProperty] private string rpmText;
+
+    public PortraitFanRow(string fanId, string displayName, string rpmText)
+    {
+        FanId = fanId;
+        this.displayName = displayName;
+        this.rpmText = rpmText;
+    }
+}
+
+/// <summary>One poll's fan reading. <c>FanId</c> matches <see cref="PortraitFanRow.FanId"/>.</summary>
+public sealed record PortraitFanSnapshot(string FanId, string DisplayName, string RpmText);

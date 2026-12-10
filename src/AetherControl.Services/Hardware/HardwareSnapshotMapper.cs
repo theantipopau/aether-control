@@ -108,7 +108,11 @@ internal static class HardwareSnapshotMapper
 
         info.Name = gpu.Name;
         info.TemperatureCelsius = FindValue(gpu, SensorType.Temperature, "GPU Core", "GPU");
-        info.HotspotTemperatureCelsius = FindValue(gpu, SensorType.Temperature, "GPU Hot Spot", "Memory Junction", "Hot Spot");
+        // Hot spot only. "Memory Junction" is the VRAM temperature, a different sensor with a
+        // different safe range — showing it as HOTSPOT would be confidently wrong on any card that
+        // exposes VRAM but no hot-spot sensor. FindNamedOrZero (not FindValue) also refuses the
+        // first-temperature-of-any-name fallback, which could silently return GPU Core again.
+        info.HotspotTemperatureCelsius = FindNamedOrZero(gpu, SensorType.Temperature, "GPU Hot Spot", "Hot Spot");
         info.UtilisationPercent = FindValue(gpu, SensorType.Load, "GPU Core", "D3D 3D");
         info.PowerDrawWatts = FindValue(gpu, SensorType.Power, "GPU Package", "GPU Power");
         info.VramUsedMb = FindValue(gpu, SensorType.SmallData, "GPU Memory Used", "D3D Dedicated Memory Used");

@@ -7,9 +7,10 @@ namespace AetherControl.Services.Optimisation;
 
 /// <summary>
 /// Closed-loop driver for a <see cref="FanCurve"/> preset: on every hardware snapshot it evaluates
-/// the active curve against CPU package temperature and writes the target percent to each known fan
-/// channel — but only through <see cref="FanCurveApplication.ShouldApply"/>'s anti-hunting gate, so
-/// sub-degree wobble around a knot never chatters the Super I/O control registers.
+/// the active curve against the selected temperature source (CPU package or GPU core) and writes
+/// the target percent to each known fan channel — but only through
+/// <see cref="FanCurveApplication.ShouldApply"/>'s anti-hunting gate, so sub-degree wobble around a
+/// knot never chatters the Super I/O control registers.
 /// <para>
 /// Safety, layered the same way manual control is: no writes without a real temperature reading
 /// (a missing sensor must never drive fans), no writes while
@@ -29,6 +30,7 @@ public sealed class FanCurveController : IDisposable
     private readonly ILogger<FanCurveController> _logger;
     private readonly object _stateLock = new();
     private FanCurve? _activeCurve;
+    private FanCurveSource _activeSource = FanCurveSource.Cpu;
     private readonly Dictionary<string, int> _lastApplied = new(StringComparer.Ordinal);
     private DateTimeOffset _lastChannelRefresh = DateTimeOffset.MinValue;
     private bool _disposed;
@@ -55,19 +57,35 @@ public sealed class FanCurveController : IDisposable
         }
     }
 
-    /// <summary>Starts driving <paramref name="curve"/>. Baselines seed from each channel's live\n    /// percent, so the first tick takes effect promptly without slamming every fan at once.</summary>
-    public void Start(FanCurve curve)
+    /// <summary>The sensor the active curve follows. Read by the UI so its readout names the same
+    /// source the controller actually used — never inferred from which number happens to move.</summary>
+    public FanCurveSource ActiveSource
+    {
+        get
+        {
+            lock (_stateLock)
+            {
+                return _activeSource;
+            }
+        }
+    }
+
+    /// <summary>Starts driving <paramref name="curve"/> from <paramref name="source"/>. Baselines
+    /// seed from each channel's live percent, so the first tick takes effect promptly without
+    /// slamming every fan at once. A source with no reading writes nothing (see OnSnapshotUpdated).</summary>
+    public void Start(FanCurve curve, FanCurveSource source = FanCurveSource.Cpu)
     {
         ArgumentNullException.ThrowIfNull(curve);
         lock (_stateLock)
         {
             ObjectDisposedException.ThrowIf(_disposed, this);
             _activeCurve = curve;
+            _activeSource = source;
             _lastApplied.Clear();
             RefreshChannelsLocked();
         }
 
-        _logger.LogInformation("Fan curve started: {CurveName}", curve.Name);
+        _logger.LogInformation("Fan curve started: {CurveName} from {Source}", curve.Name, source);
     }
 
     /// <summary>Stops driving and hands every channel back to automatic/BIOS control.</summary>
@@ -92,6 +110,7 @@ public sealed class FanCurveController : IDisposable
     private void OnSnapshotUpdated(object? sender, SensorsUpdatedEventArgs e)
     {
         FanCurve? curve;
+        FanCurveSource source;
         lock (_stateLock)
         {
             if (_disposed)
@@ -100,6 +119,7 @@ public sealed class FanCurveController : IDisposable
             }
 
             curve = _activeCurve;
+            source = _activeSource;
         }
 
         if (curve is null)
@@ -107,7 +127,9 @@ public sealed class FanCurveController : IDisposable
             return;
         }
 
-        var temperatureC = e.Snapshot.Cpu.TemperatureCelsius;
+        var temperatureC = source == FanCurveSource.Gpu
+            ? e.Snapshot.Gpu.TemperatureCelsius
+            : e.Snapshot.Cpu.TemperatureCelsius;
         if (temperatureC <= 0)
         {
             return; // no reading — never drive fans from a missing sensor

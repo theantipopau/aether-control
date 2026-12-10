@@ -3,6 +3,14 @@ namespace AetherControl.Core.Fans;
 /// <summary>One temperature → fan-percent knot on a curve. Percents are 0–100; temperatures °C.</summary>
 public sealed record FanCurvePoint(double TemperatureC, int Percent);
 
+/// <summary>Which sensor drives a running curve. Both are read from the same snapshot; the
+/// controller never mixes them, so the readout can always name the source it used.</summary>
+public enum FanCurveSource
+{
+    Cpu,
+    Gpu
+}
+
 /// <summary>
 /// Pure fan-curve evaluator: piecewise-linear interpolation between ordered temperature knots
 /// with endpoint clamping. No I/O, no timers, no hardware — the control *loop* (sampling a
@@ -80,8 +88,9 @@ public sealed class FanCurve
 
 /// <summary>
 /// Built-in curves for the Fan Control presets. All floors sit at 20% — the same safety floor as
-/// software fan writes elsewhere (never a full stop with no thermal watchdog). Tuned against CPU
-/// package temperature; GPU-driven curves are a later addition, not a silent substitution.
+/// software fan writes elsewhere (never a full stop with no thermal watchdog). Knots are tuned for
+/// CPU package temperatures; the controller can follow GPU core instead when the user selects it,
+/// and its readout names the source rather than silently substituting one for the other.
 /// </summary>
 public static class FanCurvePresets
 {

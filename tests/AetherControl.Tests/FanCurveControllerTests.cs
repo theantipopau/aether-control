@@ -30,9 +30,13 @@ public sealed class FanCurveControllerTests : IDisposable
         public HardwareSnapshot? LatestSnapshot { get; private set; }
         public event EventHandler<SensorsUpdatedEventArgs>? SnapshotUpdated;
 
-        public void Publish(double cpuTempC)
+        public void Publish(double cpuTempC, double gpuTempC = 0)
         {
-            var snapshot = new HardwareSnapshot { Cpu = new CpuInfo { TemperatureCelsius = cpuTempC } };
+            var snapshot = new HardwareSnapshot
+            {
+                Cpu = new CpuInfo { TemperatureCelsius = cpuTempC },
+                Gpu = new GpuInfo { TemperatureCelsius = gpuTempC }
+            };
             LatestSnapshot = snapshot;
             SnapshotUpdated?.Invoke(this, new SensorsUpdatedEventArgs(snapshot));
         }
@@ -81,6 +85,44 @@ public sealed class FanCurveControllerTests : IDisposable
         _monitor.Publish(60); // halfway (40,20)→(80,100) → 60
 
         Assert.Contains(("ch1", 60), _fans.Writes);
+    }
+
+    [Fact]
+    public void GpuSource_UsesGpuTemperature_NotCpuTemperature()
+    {
+        AddChannel(currentPercent: 20);
+        var controller = Create();
+        controller.Start(TestCurve(), FanCurveSource.Gpu);
+
+        // CPU 90 would ask for 100%; GPU 60 evaluates to 60% on this curve.
+        _monitor.Publish(90, 60);
+
+        Assert.Equal(FanCurveSource.Gpu, controller.ActiveSource);
+        Assert.Contains(("ch1", 60), _fans.Writes);
+    }
+
+    [Fact]
+    public void CpuSource_IgnoresAHotGpu()
+    {
+        AddChannel(currentPercent: 20);
+        var controller = Create();
+        controller.Start(TestCurve(), FanCurveSource.Cpu);
+
+        _monitor.Publish(60, 90);
+
+        Assert.Contains(("ch1", 60), _fans.Writes);
+    }
+
+    [Fact]
+    public void GpuSource_WithNoGpuSensor_NeverDrivesFans()
+    {
+        AddChannel(currentPercent: 20);
+        var controller = Create();
+        controller.Start(TestCurve(), FanCurveSource.Gpu);
+
+        _monitor.Publish(90, 0);
+
+        Assert.Empty(_fans.Writes);
     }
 
     [Fact]

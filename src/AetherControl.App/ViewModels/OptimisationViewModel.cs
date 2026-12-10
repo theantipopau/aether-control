@@ -37,9 +37,12 @@ public sealed partial class OptimisationViewModel : ObservableObject, IDisposabl
     // Index into AvailableFanCurves (Balanced default) — the ComboBox binds SelectedIndex (int↔int)
     // because SelectedItem's object type won't TwoWay-bind to a FanCurve property under x:Bind.
     [ObservableProperty] private int selectedCurvePresetIndex = 1;
-    [ObservableProperty] private double curveCpuTempC;
+    // Index into CurveSourceOptions — the ComboBox binds SelectedIndex (int↔int), same reason as
+    // the preset picker. Only read when Apply is pressed; a running curve keeps its own source.
+    [ObservableProperty] private int selectedCurveSourceIndex;
+    [ObservableProperty] private double curveTemperatureC;
     [ObservableProperty] private int curveTargetPercent;
-    [ObservableProperty] private string curveStatusMessage = "Pick a preset and press Apply — the curve then drives every channel from CPU temperature until stopped.";
+    [ObservableProperty] private string curveStatusMessage = "Pick a preset and a temperature source, then press Apply — the curve drives every channel until stopped.";
     [ObservableProperty] private IReadOnlyList<CleanupLocationEntry> cleanupLocations = [];
     [ObservableProperty] private bool isScanningCleanup;
     [ObservableProperty] private bool isCleaning;
@@ -87,6 +90,7 @@ public sealed partial class OptimisationViewModel : ObservableObject, IDisposabl
                 .Select((curve, index) => (curve, index))
                 .FirstOrDefault(pair => pair.curve.Name == ActiveCurveName);
             SelectedCurvePresetIndex = match.curve is not null ? match.index : 1;
+            SelectedCurveSourceIndex = _fanCurveController.ActiveSource == FanCurveSource.Gpu ? 1 : 0;
         }
 
         GameProfiles = _gameProfileService.GetProfiles();
@@ -118,14 +122,18 @@ public sealed partial class OptimisationViewModel : ObservableObject, IDisposabl
             : "Memory readings not available yet.";
 
         // Live fan-curve readout from the same snapshot — no extra polling. Syncs the active
-        // name from the controller (cheap honesty if anything else ever stops it).
-        CurveCpuTempC = snapshot.Cpu.TemperatureCelsius;
+        // name and source from the controller (cheap honesty if anything else ever stops it).
         var active = _fanCurveController.ActiveCurve;
         ActiveCurveName = active?.Name;
-        if (active is not null && CurveCpuTempC > 0)
+        var source = _fanCurveController.ActiveSource;
+        CurveTemperatureC = source == FanCurveSource.Gpu
+            ? snapshot.Gpu.TemperatureCelsius
+            : snapshot.Cpu.TemperatureCelsius;
+        if (active is not null && CurveTemperatureC > 0)
         {
-            CurveTargetPercent = active.Evaluate(CurveCpuTempC);
-            CurveStatusMessage = $"Curve \"{active.Name}\" wants {CurveTargetPercent}% at {CurveCpuTempC:F0} °C.";
+            CurveTargetPercent = active.Evaluate(CurveTemperatureC);
+            var sourceLabel = source == FanCurveSource.Gpu ? "GPU" : "CPU";
+            CurveStatusMessage = $"Curve \"{active.Name}\" wants {CurveTargetPercent}% at {sourceLabel} {CurveTemperatureC:F0} °C.";
         }
 
         // Derived from the same snapshot — no extra polling, same HardwareBrands rules as the
@@ -298,7 +306,7 @@ public sealed partial class OptimisationViewModel : ObservableObject, IDisposabl
 
         try
         {
-            _fanCurveController.Start(preset);
+            _fanCurveController.Start(preset, SelectedCurveSourceIndex == 1 ? FanCurveSource.Gpu : FanCurveSource.Cpu);
         }
         catch (Exception ex)
         {
@@ -339,6 +347,10 @@ public sealed partial class OptimisationViewModel : ObservableObject, IDisposabl
         FanCurvePresets.Balanced,
         FanCurvePresets.Performance
     ];
+
+    /// <summary>Temperature sources the curve can follow. Both come from the same published
+    /// snapshot; the controller never averages them.</summary>
+    public IReadOnlyList<string> CurveSourceOptions { get; } = ["CPU package", "GPU core"];
 
     /// <summary>The preset the ComboBox points at (index clamped — never null).</summary>
     public FanCurve SelectedCurvePreset => AvailableFanCurves[Math.Clamp(SelectedCurvePresetIndex, 0, AvailableFanCurves.Count - 1)];
@@ -400,7 +412,11 @@ public sealed partial class OptimisationViewModel : ObservableObject, IDisposabl
 
     private async Task LoadStartupEntriesAsync()
     {
-        StartupEntries = await _optimisationService.GetStartupEntriesAsync();
+        var entries = await _optimisationService.GetStartupEntriesAsync();
+        // A live crash (2026-10-26) showed ItemsSource being set inside a measure/arrange pass
+        // ("Child collection must not be modified during measure or arrange"). Posting at Low
+        // priority defers the binding update until the dispatcher is idle, after layout.
+        _dispatcherQueue.TryEnqueue(DispatcherQueuePriority.Low, () => StartupEntries = entries);
     }
 
     public bool HasFanChannels => FanChannels.Count > 0;

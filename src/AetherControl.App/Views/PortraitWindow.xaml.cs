@@ -130,7 +130,19 @@ public sealed partial class PortraitWindow : Window
     /// and edge-resizing are untouched.</summary>
     private void OnAppWindowChanged(AppWindow sender, AppWindowChangedEventArgs args)
     {
-        if (!_isFilled || (!args.DidPositionChange && !args.DidSizeChange))
+        if (!_isFilled)
+        {
+            if (args.DidSizeChange)
+            {
+                // Keep the SIZE label honest after an edge-drag or a MON hop — the tooltip promises
+                // the nearest preset, and only a click used to refresh it.
+                SizeCycleButton.Content = $"{PortraitSizing.PercentForStep(PortraitSizing.NearestStep(sender.Size.Width))}%";
+            }
+
+            return;
+        }
+
+        if (!args.DidPositionChange && !args.DidSizeChange)
         {
             return;
         }

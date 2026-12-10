@@ -167,12 +167,19 @@
                                           DisplayMemberPath="Name"
                                           SelectedIndex="{x:Bind ViewModel.SelectedCurvePresetIndex, Mode=TwoWay}"
                                           IsEnabled="{x:Bind ViewModel.IsManualFanControlEnabled, Mode=OneWay}"
-                                          ToolTipService.ToolTip="Temperature → fan-speed preset. The curve drives every channel from CPU package temperature." />
+                                          ToolTipService.ToolTip="Temperature → fan-speed preset. The curve drives every channel from the temperature source below." />
                                 <Button Grid.Column="1" Content="Apply curve" Command="{x:Bind ViewModel.StartFanCurveCommand}"
                                         IsEnabled="{x:Bind ViewModel.IsManualFanControlEnabled, Mode=OneWay}" />
                                 <Button Grid.Column="2" Content="Stop" Command="{x:Bind ViewModel.StopActiveFanCurveCommand}"
                                         IsEnabled="{x:Bind ViewModel.IsCurveActive, Mode=OneWay}" />
                             </Grid>
+                            <!-- Which sensor drives the curve. Both readings already arrive in the
+                                 shared snapshot; this only chooses which one the controller evaluates. -->
+                            <ComboBox Header="Temperature source" HorizontalAlignment="Stretch"
+                                      ItemsSource="{x:Bind ViewModel.CurveSourceOptions}"
+                                      SelectedIndex="{x:Bind ViewModel.SelectedCurveSourceIndex, Mode=TwoWay}"
+                                      IsEnabled="{x:Bind ViewModel.IsManualFanControlEnabled, Mode=OneWay}"
+                                      ToolTipService.ToolTip="GPU core suits gaming loads; CPU package suits long CPU loads. Stop the curve to change it." />
                             <TextBlock Text="{x:Bind ViewModel.SelectedCurveSummary, Mode=OneWay}"
                                        Style="{StaticResource SecondaryTextStyle}" FontFamily="{StaticResource FontMono}" FontSize="11" />
                             <TextBlock Text="{x:Bind ViewModel.CurveStatusMessage, Mode=OneWay}"

@@ -21,7 +21,9 @@ public sealed partial class SettingsPage : Page
             App.Services.GetRequiredService<AutostartService>(),
             App.Services.GetRequiredService<AetherControl.Core.Updates.IUpdateCheckService>(),
             App.Services.GetRequiredService<AetherControl.Core.Alerts.AlertLog>(),
-            App.Services.GetRequiredService<AetherControl.Services.Processes.RtssOverlayService>());
+            App.Services.GetRequiredService<AetherControl.Services.Processes.RtssOverlayService>(),
+            App.Services.GetRequiredService<AetherControl.Services.Metrics.MetricsServerSettingsStore>(),
+            App.Services.GetRequiredService<AetherControl.Services.Metrics.LocalMetricsServer>());
     }
 
     // Window-size-dependent type scale — text grows/shrinks with the page width (WindowScale).

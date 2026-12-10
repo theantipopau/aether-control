@@ -4,6 +4,51 @@ Source of truth for progress on this build. Updated as work lands.
 
 **Jump to:** [Phases 1-9 (build history)](#phase-1--solution-skeleton) · [Phases 10-14 (forward plan)](#phase-10--flicker-root-cause-for-real) · [Phase 20 (storage/network flicker recurrence)](#phase-20--storagenetwork-flicker-recurrence) · [Phase 21 (CPU/GPU % jitter vs. Portrait Stats)](#phase-21--cpugpu--jitter-vs-portrait-stats) · [Phase 22 (PDH sampling correctness + median filtering)](#phase-22--pdh-sampling-correctness--median-filtering) · [Phase 23 (Optimisation Centre crash + the real flicker cause)](#phase-23--optimisation-centre-crash--the-real-flicker-cause) · [Phases 24-29 (comparable-app review — visual identity, GUI/UX)](#phase-24--visual-identity-icon-and-logo-now-match-the-in-app-accent) · [Phase 30 (formal storage audit — stale-not-zero + regression tests)](#phase-30--formal-storage-audit--stale-not-zero--regression-tests) · [Phase 31 (680/340 flicker — confirmed root cause)](#phase-31--680340-flicker--confirmed-root-cause) · [Phase 32 (per-device view models — the real architecture)](#phase-32--per-device-view-models--the-real-architecture) · [Phase 33 (shared metric-quality model — storage)](#phase-33--shared-metric-quality-model--storage) · [Phase 34 (single hardware owner + self-healing Super I/O reads)](#phase-34--single-hardware-owner--self-healing-super-io-reads) · [Phase 35 (ordered shutdown — tray-icon crash race)](#phase-35--ordered-shutdown--tray-icon-crash-race) · [Phase 36 (sensor-mapping accuracy, dead settings, stable LHM)](#phase-36--sensor-mapping-accuracy-dead-settings-stable-lhm) · [Phase 37 (mapper fixture tests, Diagnostics page, dotnet-CLI Appx toolchain gap)](#phase-37--mapper-fixture-tests-diagnostics-page-dotnet-cli-appx-toolchain-gap) · [Phase 40 (docs, presentation & CI pass)](#phase-40--documentation-presentation--ci-pass-2026-10-02) · [Phase 41 (portrait flexibility, fluid dashboard, live optimiser data, real update checks)](#phase-41--portrait-flexibility-fluid-dashboard-live-optimiser-data-real-update-checks) · [Phase 42 (responsive fill rows + vendor brand imagery)](#phase-42--responsive-card-rows-that-fill-vendor-brand-imagery-2026-10-02) · [Phase 43 (resource conservation — adaptive poll cadence)](#phase-43--resource-conservation-adaptive-poll-cadence-2026-10-02) · [Phase 44 (vendor badges — Diagnostics, Performance, Storage)](#phase-44--vendor-badges-on-diagnostics-performance-and-storage-cards-2026-10-03) · [Phase 45 (landscape layout pass)](#phase-45--landscape-layout-pass-the-other-pages-spread-out-2026-10-03) · [Phase 46 (flow layout, window-scaled type, colour tune)](#phase-46--flow-layout-window-scaled-type-colour-tune-2026-10-03) · [Phase 47 (alerts, portrait network, type tokens)](#phase-47--alerts-visible-portrait-network-type-tokens-2026-10-04) · [Phase 48 (portrait shrink & monitor hop, dark chrome everywhere)](#phase-48--portrait-shrink--monitor-hop-dark-chrome-everywhere-2026-10-04) · [Phase 49 (background hygiene)](#phase-49--background-hygiene-bounded-diagnostics-observed-task-failures-adapter-re-resolve-2026-10-17) · [Phase 50 (dashboard GPU processes, toast click-through)](#phase-50--dashboard-gpu-processes-toast-click-through-2026-10-17) · [Phase 51 (backend/scaling: LHM 0.9.6, prepared inserts, stranded-portrait guard)](#phase-51--backendscaling-lhm-096-prepared-inserts-stranded-portrait-guard-2026-10-17) · [Phase 52 (single-instance, toast deep-links, CI head build, fan-curve engine)](#phase-52--single-instance-toast-deep-links-ci-head-build-fan-curve-engine-2026-10-17) · [Phase 53 (premium-pass Gate 0 audit & baseline)](#phase-53--premium-pass-gate-0-audit--baseline-2026-10-18) · [Phase 54 (premium-pass Gate 1 platform modernisation)](#phase-54--premium-pass-gate-1-platform--dependency-modernisation-2026-10-18) · [Phase 55 (premium-pass Gate 2 design tokens)](#phase-55--premium-pass-gate-2-design-token-system-2026-10-18) · [Phase 56 (premium-pass Gate 3 motion system)](#phase-56--premium-pass-gate-3-motion-system-2026-10-18) · [Phase 57 (premium-pass Gate 4 Thermal Aura)](#phase-57--premium-pass-gate-4-thermal-aura-backdrop-2026-10-18) · [Phase 58 (premium-pass Gate 5 component polish)](#phase-58--premium-pass-gate-5-component-polish-2026-10-18) · [Phase 59 (Gate 6 fan curve UI)](#phase-59--gate-6-fan-curve-ui-2026-10-18) · [Phase 60 (onboarding)](#phase-60--first-run-onboarding-2026-10-18) · [Phase 61 (command palette)](#phase-61--command-palette-2026-10-18) · [Phase 62 (tray flyout)](#phase-62--tray-flyout-2026-10-18) · [Phase 63 (portrait skins)](#phase-63--portrait-skins-2026-10-18) · [Phase 64 (App-head build repair)](#phase-64--app-head-build-repair-2026-10-18) · [Phase 65 (Performance-tab measure crash)](#phase-65--performance-tab-measure-crash-2026-10-18) · [Phase 66 (FlowPanel cell cap)](#phase-66--flowpanel-cell-cap-2026-10-18) · [Phase 67 (Performance masonry)](#phase-67--performance-tab-masonry-packing-2026-10-19)
 
+## Phase 75 — Review fixes, GPU fan curves, built-in monitoring API (2026-12-10)
+From a full review of 0.9.11 (266 tests green; CI and Release green) plus live log evidence. Scope
+was limited to work that needs no extra software: everything below is in-process or uses PawnIO
+through LibreHardwareMonitor.
+- [x] **Network sampling overlap.** `NetworkMonitorService` shared one `Ping` across timer
+      callbacks; a 1 s ICMP timeout at a 1 s cadence let two sends overlap and threw "An
+      asynchronous call is already in progress" (live log 2026-11-15 15:15:19). `SafeSample` now
+      takes one non-reentrant gate and skips an overlapping tick.
+- [x] **Portrait fan rename lost mid-ramp.** `PortraitFanRow` was a record and `MergeFrom` replaced
+      the row whenever the rounded RPM changed. A Replace rebuilds the bound TextBox, so a name
+      typed while a fan ramped lost its edit. Rows are now long-lived mutable view models driven by
+      `LiveCollectionSync`; `RenameFan` updates the row immediately.
+- [x] **Portrait SIZE label stale.** Only the click handler refreshed it, so an edge resize or a MON
+      hop left the old preset showing. `OnAppWindowChanged` re-derives it from the live width.
+- [x] **Missing sensors no longer read as zero.** Portrait shows "--" for an absent CPU/GPU
+      temperature, hot spot, power, clock, drive temperature (`TemperatureQuality.Unsupported`) and
+      VRAM/RAM totals. GPU fan percent keeps 0% because zero-RPM is a real state.
+- [x] **GPU hot spot mapping.** "Memory Junction" (VRAM temperature) was a fallback candidate for
+      HOTSPOT. The mapper now uses `FindNamedOrZero` on hot-spot names only, so a card without that
+      sensor reports "--" instead of another sensor's number.
+- [x] **Startup-list layout race.** The 2026-10-26 "Child collection must not be modified during
+      measure or arrange" crash set `ItemsSource` from an async continuation. The binding update is
+      now posted at `DispatcherQueuePriority.Low`, after layout. Not reproduced since; proactive.
+- [x] **Fan curves can follow GPU temperature.** New `FanCurveSource` (CPU package / GPU core). The
+      controller reads only the selected source and skips writes when it has no reading; the Fan
+      Control card gained a temperature-source picker and the status line names the source. Three
+      controller tests pin GPU-source, CPU-source and missing-GPU behaviour.
+- [x] **Built-in local monitoring API** (opt-in, loopback only, read-only): `/metrics` (Prometheus
+      text 0.0.4) and `/api/v1/snapshot` (JSON) through `HttpListener` on 127.0.0.1, default port
+      6733. Missing sensors are omitted from Prometheus and null in JSON (never a fabricated 0);
+      drive series are labelled by DeviceId + model so two identical SSDs cannot collide. Settings
+      → Performance has the switch, port and a live status line (bind failures included); App
+      starts/stops it at launch/shutdown, and re-applying the same port is a no-op so an unrelated
+      save cannot drop the endpoint. Covered by 7 formatter tests and 2 real-socket loopback tests.
+      No new package, no external software, no control endpoint.
+- [x] **Build note corrected:** `dotnet build src/AetherControl.App/AetherControl.App.csproj
+      -c Release -p:Platform=x64` now succeeds on this machine (VS2022 17.14 + .NET 10 SDK, 0
+      errors) and produces a fresh `AetherControl.pri`. `dotnet publish` remains unsuitable.
+Verified: App head builds (0 errors), `dotnet test -c Release` **280/280**, including two real-socket
+loopback tests (serve `/metrics`, serve JSON, 404, clean stop, same-port re-apply). The endpoint was
+also exercised in a temporary harness before those tests: 200 on both routes and a clean stop.
+Not verified live: the elevated app's Settings toggle and the Portrait visual changes.
+**Needs Matt:** enable the API and open `http://127.0.0.1:6733/metrics`; apply a GPU curve in a game
+and watch the case fans follow the GPU; rename a fan while it ramps.
+
 ## Phase 74 — Live review of 0.9.10: portrait gaps, process lists, CPU cost (2026-11-14)
 From a screenshot of the running 0.9.10 and DPI-aware window measurements:
 - [x] **Portrait FILL 8 px short** left, right and bottom. Window rect = work area (768x1306), but

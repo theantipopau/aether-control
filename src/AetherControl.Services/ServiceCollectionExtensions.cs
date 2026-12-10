@@ -7,6 +7,7 @@ using AetherControl.Services.Devices;
 using AetherControl.Services.Firmware;
 using AetherControl.Services.Hardware;
 using AetherControl.Services.History;
+using AetherControl.Services.Metrics;
 using AetherControl.Services.Network;
 using AetherControl.Services.Optimisation;
 using AetherControl.Services.Plugins;
@@ -40,6 +41,10 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<FanLabelStore>();
         services.AddSingleton<AlertSettingsStore>();
         services.AddSingleton<ThermalAuraSettingsStore>();
+        // Optional read-only loopback endpoint (/metrics and /api/v1/snapshot). Singleton so one
+        // process owns exactly one port, like every other shared source of truth here.
+        services.AddSingleton<MetricsServerSettingsStore>();
+        services.AddSingleton<LocalMetricsServer>();
         // Session alert history (Core AlertLog): written by TemperatureAlertService's background
         // trips, read once per dashboard poll to surface the latest alert in the Overview hero.
         services.AddSingleton<AetherControl.Core.Alerts.AlertLog>();

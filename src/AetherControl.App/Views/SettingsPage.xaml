@@ -87,6 +87,13 @@
                         <TextBlock Text="While no Aether window is focused and the machine is quiet, polling eases to 5× this rate (up to 10 s) to cut background CPU, disk and network overhead — any activity snaps it straight back."
                                    Style="{StaticResource SecondaryTextStyle}" TextWrapping="Wrap" />
                         <NumberBox Header="History retention (days)" Value="{x:Bind ViewModel.HistoryRetentionDays, Mode=TwoWay}" SpinButtonPlacementMode="Inline" Minimum="1" Maximum="365" />
+                        <!-- Read-only, loopback only. No control action is reachable over HTTP. -->
+                        <ToggleSwitch Header="Local monitoring API" IsOn="{x:Bind ViewModel.LocalApiEnabled, Mode=TwoWay}" />
+                        <NumberBox Header="Monitoring API port" Value="{x:Bind ViewModel.LocalApiPort, Mode=TwoWay}" SpinButtonPlacementMode="Inline" Minimum="1024" Maximum="65535" />
+                        <TextBlock Text="{x:Bind ViewModel.LocalApiStatusText, Mode=OneWay}" Style="{StaticResource CaptionTextStyle}"
+                                   IsTextSelectionEnabled="True" AutomationProperties.LiveSetting="Polite" />
+                        <TextBlock Text="Read-only and loopback only. Prometheus scrapers use /metrics; dashboards and scripts use /api/v1/snapshot on 127.0.0.1 with the port above. Nothing leaves this PC. Applies on Save."
+                                   Style="{StaticResource SecondaryTextStyle}" TextWrapping="Wrap" />
                     </StackPanel>
                 </Border>
             </StackPanel>

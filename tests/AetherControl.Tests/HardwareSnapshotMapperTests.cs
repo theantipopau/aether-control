@@ -146,6 +146,37 @@ public class HardwareSnapshotMapperTests
     }
 
     [Fact]
+    public void MapGpu_Hotspot_DoesNotUseMemoryJunctionAsAHotspotFallback()
+    {
+        // Memory Junction is the VRAM temperature, not the GPU hot spot. Reporting it as HOTSPOT
+        // would be confidently wrong; a card without a hot-spot sensor must report "not available"
+        // (0 here, which the Portrait tile renders as "--") rather than another sensor's number.
+        var gpu = new FakeHardware(HardwareType.GpuAmd, "AMD Radeon RX 9070 XT", sensors:
+        [
+            new FakeSensor(SensorType.Temperature, "GPU Core", 60f),
+            new FakeSensor(SensorType.Temperature, "Memory Junction", 78f),
+        ]);
+
+        var info = HardwareSnapshotMapper.MapGpu(gpu);
+
+        Assert.Equal(0f, info.HotspotTemperatureCelsius);
+    }
+
+    [Fact]
+    public void MapGpu_Hotspot_ReadsTheRealHotSpotSensor()
+    {
+        var gpu = new FakeHardware(HardwareType.GpuAmd, "AMD Radeon RX 9070 XT", sensors:
+        [
+            new FakeSensor(SensorType.Temperature, "GPU Core", 60f),
+            new FakeSensor(SensorType.Temperature, "GPU Hot Spot", 82f),
+        ]);
+
+        var info = HardwareSnapshotMapper.MapGpu(gpu);
+
+        Assert.Equal(82f, info.HotspotTemperatureCelsius);
+    }
+
+    [Fact]
     public void MapCpu_NullHardware_ReturnsEmptyInfoInsteadOfThrowing()
     {
         var info = HardwareSnapshotMapper.MapCpu(null);
