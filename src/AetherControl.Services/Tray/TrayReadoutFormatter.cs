@@ -19,13 +19,21 @@ public static class TrayReadoutFormatter
 
     private static string? FormatMetric(MetricKind metric, HardwareSnapshot snapshot) => metric switch
     {
-        MetricKind.CpuTemperature => $"CPU {snapshot.Cpu.TemperatureCelsius:F0}°C",
+        MetricKind.CpuTemperature => FormatTemperature("CPU", snapshot.Cpu.TemperatureCelsius),
         MetricKind.CpuUtilisation => $"CPU {snapshot.Cpu.UtilisationPercent:F0}%",
-        MetricKind.GpuTemperature => $"GPU {snapshot.Gpu.TemperatureCelsius:F0}°C",
+        MetricKind.GpuTemperature => FormatTemperature("GPU", snapshot.Gpu.TemperatureCelsius),
         MetricKind.GpuUtilisation => $"GPU {snapshot.Gpu.UtilisationPercent:F0}%",
-        MetricKind.RamUtilisationPercent => $"RAM {snapshot.Memory.UtilisationPercent:F0}%",
+        // A missing total makes UtilisationPercent 0 by construction — not an idle machine.
+        MetricKind.RamUtilisationPercent => snapshot.Memory.TotalBytes > 0
+            ? $"RAM {snapshot.Memory.UtilisationPercent:F0}%"
+            : "RAM --",
         MetricKind.NetworkDownloadKbps => $"NET {snapshot.Network.DownloadKbps / 1000:F0}Mbps",
         MetricKind.NetworkUploadKbps => $"UP {snapshot.Network.UploadKbps / 1000:F0}Mbps",
         _ => null
     };
+
+    /// <summary>0 °C is not a real temperature reading (it is the absent-sensor sentinel), so the
+    /// tray says "--" instead of a number that looks measured.</summary>
+    private static string FormatTemperature(string label, double celsius) =>
+        double.IsFinite(celsius) && celsius > 0 ? $"{label} {celsius:F0}°C" : $"{label} --";
 }

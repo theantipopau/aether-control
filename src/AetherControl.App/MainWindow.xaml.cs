@@ -410,15 +410,19 @@ public sealed partial class MainWindow : Window
     {
         var cpu = snapshot.Cpu.TemperatureCelsius;
         var gpu = snapshot.Gpu.TemperatureCelsius;
-        if (cpu <= 0 && gpu <= 0)
+        var hasCpu = HasTemperature(cpu);
+        var hasGpu = HasTemperature(gpu);
+        if (!hasCpu && !hasGpu)
         {
             HealthIndicator.Visibility = Visibility.Collapsed; // no readings — say nothing rather than "Normal"
             return;
         }
 
+        // A missing sensor must not vote on the verdict (it would read as a cool 0 °C), and its
+        // slot in the detail line says "--" instead of a measured-looking "0°C".
         var worst = (ViewModels.PortraitSeverity)Math.Max(
-            (int)ViewModels.PortraitSeverityThresholds.ForTemp(cpu),
-            (int)ViewModels.PortraitSeverityThresholds.ForTemp(gpu));
+            hasCpu ? (int)ViewModels.PortraitSeverityThresholds.ForTemp(cpu) : (int)ViewModels.PortraitSeverity.Normal,
+            hasGpu ? (int)ViewModels.PortraitSeverityThresholds.ForTemp(gpu) : (int)ViewModels.PortraitSeverity.Normal);
 
         var (status, glyph, brushKey) = worst switch
         {
@@ -427,16 +431,29 @@ public sealed partial class MainWindow : Window
             _ => ("Normal", "", "StatusNormalBrush")
         };
 
+        // One sensor absent: say what is known instead of a flat "Normal" that implies both
+        // readings arrived. Matches the Dashboard's SystemHealth wording.
+        if (worst == ViewModels.PortraitSeverity.Normal && (!hasCpu || !hasGpu))
+        {
+            status = "Known normal";
+        }
+
         var brush = (Brush)Microsoft.UI.Xaml.Application.Current.Resources[brushKey];
         HealthStatusText.Text = status;
         HealthStatusText.Foreground = brush;
         HealthGlyph.Glyph = glyph;
         HealthGlyph.Foreground = brush;
-        HealthDetailText.Text = $"CPU {cpu:F0}°C · GPU {gpu:F0}°C";
-        UpdateAuraTone(Math.Max(cpu, gpu));
-        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(HealthIndicator, $"System health {status}: CPU {cpu:F0} degrees, GPU {gpu:F0} degrees");
+        HealthDetailText.Text = $"CPU {FormatTemperature(cpu)} · GPU {FormatTemperature(gpu)}";
+        UpdateAuraTone(Math.Max(hasCpu ? cpu : 0, hasGpu ? gpu : 0));
+        var cpuPhrase = hasCpu ? $"CPU {cpu:F0} degrees" : "CPU not reported";
+        var gpuPhrase = hasGpu ? $"GPU {gpu:F0} degrees" : "GPU not reported";
+        Microsoft.UI.Xaml.Automation.AutomationProperties.SetName(HealthIndicator, $"System health {status}: {cpuPhrase}, {gpuPhrase}");
         HealthIndicator.Visibility = Visibility.Visible;
     }
+
+    private static bool HasTemperature(double value) => double.IsFinite(value) && value > 0;
+
+    private static string FormatTemperature(double value) => HasTemperature(value) ? $"{value:F0}°C" : "--";
 
     /// <summary>Retints the aura only on hysteresis-tracked tone changes (see ThermalToneTracker),
     /// never per poll. Colours: accent while cool, amber when warm, rose when hot.</summary>

@@ -129,11 +129,20 @@ public sealed partial class OptimisationViewModel : ObservableObject, IDisposabl
         CurveTemperatureC = source == FanCurveSource.Gpu
             ? snapshot.Gpu.TemperatureCelsius
             : snapshot.Cpu.TemperatureCelsius;
-        if (active is not null && CurveTemperatureC > 0)
+        if (active is not null)
         {
-            CurveTargetPercent = active.Evaluate(CurveTemperatureC);
             var sourceLabel = source == FanCurveSource.Gpu ? "GPU" : "CPU";
-            CurveStatusMessage = $"Curve \"{active.Name}\" wants {CurveTargetPercent}% at {sourceLabel} {CurveTemperatureC:F0} °C.";
+            if (CurveTemperatureC > 0)
+            {
+                CurveTargetPercent = active.Evaluate(CurveTemperatureC);
+                CurveStatusMessage = $"Curve \"{active.Name}\" wants {CurveTargetPercent}% at {sourceLabel} {CurveTemperatureC:F0} °C.";
+            }
+            else
+            {
+                // The controller skips the tick and the fans keep their last output. Keeping the
+                // old "wants N% at X °C" line would present a stale temperature as current.
+                CurveStatusMessage = $"Curve \"{active.Name}\" is waiting for a {sourceLabel} temperature reading.";
+            }
         }
 
         // Derived from the same snapshot — no extra polling, same HardwareBrands rules as the

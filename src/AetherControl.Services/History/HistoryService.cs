@@ -10,24 +10,41 @@ public sealed class HistoryService(HistoryRepository historyRepository) : IHisto
     public Task RecordAsync(HardwareSnapshot snapshot, CancellationToken ct = default)
     {
         var timestamp = snapshot.TimestampUtc;
-        var samples = new List<SensorSample>
+        var samples = new List<SensorSample>();
+
+        // A sensor with no reading must not enter history as a real 0 — that would put a fake
+        // dip into every chart that includes it. Metrics where 0 is a real state (load, network
+        // throughput) still record it.
+        void Add(MetricKind metric, double value)
         {
-            Sample(MetricKind.CpuTemperature, snapshot.Cpu.TemperatureCelsius, timestamp),
-            Sample(MetricKind.CpuPackagePower, snapshot.Cpu.PackagePowerWatts, timestamp),
-            Sample(MetricKind.CpuUtilisation, snapshot.Cpu.UtilisationPercent, timestamp),
-            Sample(MetricKind.CpuClockSpeed, snapshot.Cpu.ClockSpeedMhz, timestamp),
-            Sample(MetricKind.CpuVoltage, snapshot.Cpu.CoreVoltage, timestamp),
-            Sample(MetricKind.GpuTemperature, snapshot.Gpu.TemperatureCelsius, timestamp),
-            Sample(MetricKind.GpuHotspotTemperature, snapshot.Gpu.HotspotTemperatureCelsius, timestamp),
-            Sample(MetricKind.GpuUtilisation, snapshot.Gpu.UtilisationPercent, timestamp),
-            Sample(MetricKind.GpuPowerDraw, snapshot.Gpu.PowerDrawWatts, timestamp),
-            Sample(MetricKind.GpuVramUsage, snapshot.Gpu.VramUsedMb, timestamp),
-            Sample(MetricKind.RamUsedBytes, snapshot.Memory.UsedBytes, timestamp),
-            Sample(MetricKind.RamUtilisationPercent, snapshot.Memory.UtilisationPercent, timestamp),
-            Sample(MetricKind.NetworkUploadKbps, snapshot.Network.UploadKbps, timestamp),
-            Sample(MetricKind.NetworkDownloadKbps, snapshot.Network.DownloadKbps, timestamp),
-            Sample(MetricKind.NetworkLatencyMs, snapshot.Network.LatencyMs, timestamp)
-        };
+            if (MetricReadings.HasReading(metric, value))
+            {
+                samples.Add(Sample(metric, value, timestamp));
+            }
+        }
+
+        Add(MetricKind.CpuTemperature, snapshot.Cpu.TemperatureCelsius);
+        Add(MetricKind.CpuPackagePower, snapshot.Cpu.PackagePowerWatts);
+        Add(MetricKind.CpuUtilisation, snapshot.Cpu.UtilisationPercent);
+        Add(MetricKind.CpuClockSpeed, snapshot.Cpu.ClockSpeedMhz);
+        Add(MetricKind.CpuVoltage, snapshot.Cpu.CoreVoltage);
+        Add(MetricKind.GpuTemperature, snapshot.Gpu.TemperatureCelsius);
+        Add(MetricKind.GpuHotspotTemperature, snapshot.Gpu.HotspotTemperatureCelsius);
+        Add(MetricKind.GpuUtilisation, snapshot.Gpu.UtilisationPercent);
+        Add(MetricKind.GpuPowerDraw, snapshot.Gpu.PowerDrawWatts);
+        Add(MetricKind.GpuVramUsage, snapshot.Gpu.VramUsedMb);
+
+        // Used bytes and utilisation are both 0 when the total is unknown (MemoryInfo derives
+        // UtilisationPercent from them), so neither memory metric is a reading in that poll.
+        if (snapshot.Memory.TotalBytes > 0)
+        {
+            Add(MetricKind.RamUsedBytes, snapshot.Memory.UsedBytes);
+            Add(MetricKind.RamUtilisationPercent, snapshot.Memory.UtilisationPercent);
+        }
+
+        Add(MetricKind.NetworkUploadKbps, snapshot.Network.UploadKbps);
+        Add(MetricKind.NetworkDownloadKbps, snapshot.Network.DownloadKbps);
+        Add(MetricKind.NetworkLatencyMs, snapshot.Network.LatencyMs);
 
         return historyRepository.InsertAsync(samples, ct);
     }

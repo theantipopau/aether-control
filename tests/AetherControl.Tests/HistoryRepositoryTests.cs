@@ -57,6 +57,68 @@ public class HistoryRepositoryTests : IDisposable
         Assert.Equal(2, remaining[0].Value);
     }
 
+    [Fact]
+    public async Task QueryAsync_Daily_UsesHourlyBuckets_AndIgnoresAbsentSensorZeros()
+    {
+        var start = new DateTimeOffset(2026, 1, 15, 0, 0, 0, TimeSpan.Zero);
+        await _repository.InsertAsync(
+        [
+            new SensorSample { Metric = MetricKind.CpuTemperature, Value = 0, TimestampUtc = start.AddMinutes(10) },
+            new SensorSample { Metric = MetricKind.CpuTemperature, Value = 40, TimestampUtc = start.AddMinutes(50) },
+            new SensorSample { Metric = MetricKind.CpuTemperature, Value = 60, TimestampUtc = start.AddHours(4).AddMinutes(5) }
+        ]);
+
+        var results = await _repository.QueryAsync(
+            MetricKind.CpuTemperature, start.AddDays(-1), start.AddDays(1), HistoryResolution.Daily);
+
+        Assert.Equal(2, results.Count);
+        Assert.Equal(40, results[0].Value, 3);
+        Assert.Equal(60, results[1].Value, 3);
+    }
+
+    [Fact]
+    public async Task QueryAsync_Weekly_GroupsByDay()
+    {
+        var start = new DateTimeOffset(2026, 1, 15, 0, 0, 0, TimeSpan.Zero);
+        await _repository.InsertAsync(
+        [
+            new SensorSample { Metric = MetricKind.CpuTemperature, Value = 40, TimestampUtc = start.AddHours(12) },
+            new SensorSample { Metric = MetricKind.CpuTemperature, Value = 50, TimestampUtc = start.AddDays(1).AddHours(3) },
+            new SensorSample { Metric = MetricKind.CpuTemperature, Value = 60, TimestampUtc = start.AddDays(1).AddHours(15) }
+        ]);
+
+        var results = await _repository.QueryAsync(
+            MetricKind.CpuTemperature, start.AddDays(-1), start.AddDays(2), HistoryResolution.Weekly);
+
+        Assert.Equal(2, results.Count);
+        Assert.Equal(40, results[0].Value, 3);
+        Assert.Equal(55, results[1].Value, 3);
+    }
+
+    [Fact]
+    public async Task QueryAsync_Raw_KeepsRealZeros_AndDropsAbsentSensors()
+    {
+        var now = DateTimeOffset.UtcNow;
+        await _repository.InsertAsync(
+        [
+            new SensorSample { Metric = MetricKind.CpuUtilisation, Value = 0, TimestampUtc = now.AddMinutes(-2) },
+            new SensorSample { Metric = MetricKind.CpuUtilisation, Value = 25, TimestampUtc = now.AddMinutes(-1) },
+            new SensorSample { Metric = MetricKind.CpuTemperature, Value = 0, TimestampUtc = now },
+            new SensorSample { Metric = MetricKind.RamUtilisationPercent, Value = 0, TimestampUtc = now }
+        ]);
+
+        var utilisation = await _repository.QueryAsync(
+            MetricKind.CpuUtilisation, now.AddHours(-1), now.AddHours(1), HistoryResolution.Raw);
+        var temperature = await _repository.QueryAsync(
+            MetricKind.CpuTemperature, now.AddHours(-1), now.AddHours(1), HistoryResolution.Raw);
+        var ram = await _repository.QueryAsync(
+            MetricKind.RamUtilisationPercent, now.AddHours(-1), now.AddHours(1), HistoryResolution.Raw);
+
+        Assert.Equal([0d, 25d], utilisation.Select(s => s.Value));
+        Assert.Empty(temperature);
+        Assert.Empty(ram);
+    }
+
     public void Dispose()
     {
         // Microsoft.Data.Sqlite pools connections by connection string, so the native handle

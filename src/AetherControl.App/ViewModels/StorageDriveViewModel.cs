@@ -33,11 +33,22 @@ public sealed partial class StorageDriveViewModel : ObservableObject
     [ObservableProperty] private MetricQuality temperatureQuality = MetricQuality.Good;
 
     public double CapacityGb => CapacityBytes / 1024 / 1024 / 1024;
-    public double FreeGb => FreeBytes / 1024 / 1024 / 1024;
+
+    // Stale is a real prior reading (StorageHealthProbe falls back to the last good value and
+    // marks it stale); every other non-Good quality means no value at all. NaN makes MetricCard
+    // show "--" instead of a fabricated "0 GB free".
+    private bool HasFreeSpaceReading => FreeSpaceQuality is MetricQuality.Good or MetricQuality.Stale;
+
+    public double FreeGb => HasFreeSpaceReading && CapacityBytes > 0
+        ? FreeBytes / 1024 / 1024 / 1024
+        : double.NaN;
 
     // Same clamp as StorageDriveInfo.UsedPercent, preserved deliberately — FreeBytes and
-    // CapacityBytes are independent readings and can transiently disagree.
-    public double UsedPercent => CapacityBytes <= 0 ? 0 : Math.Clamp((CapacityBytes - FreeBytes) / CapacityBytes * 100.0, 0.0, 100.0);
+    // CapacityBytes are independent readings and can transiently disagree. A missing reading
+    // leaves the meter empty rather than showing 0% used.
+    public double UsedPercent => HasFreeSpaceReading && CapacityBytes > 0
+        ? Math.Clamp((CapacityBytes - FreeBytes) / CapacityBytes * 100.0, 0.0, 100.0)
+        : double.NaN;
 
     // A computed property combining several fields, not a converter over the whole object — a
     // classic {Binding Converter=...} with an empty path only re-evaluates when the DataContext
@@ -76,6 +87,7 @@ public sealed partial class StorageDriveViewModel : ObservableObject
     partial void OnCapacityBytesChanged(double value)
     {
         OnPropertyChanged(nameof(CapacityGb));
+        OnPropertyChanged(nameof(FreeGb));
         OnPropertyChanged(nameof(UsedPercent));
     }
 
@@ -87,7 +99,12 @@ public sealed partial class StorageDriveViewModel : ObservableObject
 
     partial void OnHealthChanged(DriveHealthStatus value) => OnPropertyChanged(nameof(DetailText));
     partial void OnTemperatureCelsiusChanged(double value) => OnPropertyChanged(nameof(DetailText));
-    partial void OnFreeSpaceQualityChanged(MetricQuality value) => OnPropertyChanged(nameof(DetailText));
+    partial void OnFreeSpaceQualityChanged(MetricQuality value)
+    {
+        OnPropertyChanged(nameof(FreeGb));
+        OnPropertyChanged(nameof(UsedPercent));
+        OnPropertyChanged(nameof(DetailText));
+    }
     partial void OnTemperatureQualityChanged(MetricQuality value) => OnPropertyChanged(nameof(DetailText));
 
     public void Apply(StorageDriveInfo snapshot)

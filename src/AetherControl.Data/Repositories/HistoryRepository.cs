@@ -56,19 +56,27 @@ public sealed class HistoryRepository(SqliteConnectionFactory connectionFactory)
         await using var connection = await connectionFactory.CreateConnectionAsync(ct).ConfigureAwait(false);
         await using var command = connection.CreateCommand();
 
+        // The History page's ranges are Daily (24 hours), Weekly (7 days) and Monthly (30 days).
+        // The bucket size follows the range, not the enum name: a day needs hourly points, while a
+        // week or month needs one point per day. The previous day/week/month buckets produced only
+        // one or two points for the whole chart.
         var bucketExpression = resolution switch
         {
-            HistoryResolution.Daily => "strftime('%Y-%m-%d', timestamp_utc)",
-            HistoryResolution.Weekly => "strftime('%Y-%W', timestamp_utc)",
-            HistoryResolution.Monthly => "strftime('%Y-%m', timestamp_utc)",
+            HistoryResolution.Daily => "strftime('%Y-%m-%d %H', timestamp_utc)",
+            HistoryResolution.Weekly => "strftime('%Y-%m-%d', timestamp_utc)",
+            HistoryResolution.Monthly => "strftime('%Y-%m-%d', timestamp_utc)",
             _ => null
         };
 
+        // Old rows already contain 0 for absent sensors. Filter them at read time too, so the
+        // charts are correct without rewriting the user's recorded history.
+        var zeroFilter = MetricReadings.ZeroIsReal(metric) ? string.Empty : "AND value > 0";
+
         if (bucketExpression is null)
         {
-            command.CommandText = """
+            command.CommandText = $"""
                 SELECT timestamp_utc, value FROM sensor_history
-                WHERE metric = $metric AND timestamp_utc BETWEEN $from AND $to
+                WHERE metric = $metric AND timestamp_utc BETWEEN $from AND $to {zeroFilter}
                 ORDER BY timestamp_utc;
                 """;
         }
@@ -77,7 +85,7 @@ public sealed class HistoryRepository(SqliteConnectionFactory connectionFactory)
             command.CommandText = $"""
                 SELECT MIN(timestamp_utc) AS bucket_start, AVG(value) AS avg_value
                 FROM sensor_history
-                WHERE metric = $metric AND timestamp_utc BETWEEN $from AND $to
+                WHERE metric = $metric AND timestamp_utc BETWEEN $from AND $to {zeroFilter}
                 GROUP BY {bucketExpression}
                 ORDER BY bucket_start;
                 """;

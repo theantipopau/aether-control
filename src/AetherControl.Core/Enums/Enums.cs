@@ -137,6 +137,8 @@ public enum RgbBackend
     AsusAuraDirect
 }
 
+/// <summary>History page range. Daily covers 24 hours (hourly points), Weekly covers 7 days and
+/// Monthly 30 days (daily points). Raw returns each stored sample.</summary>
 public enum HistoryResolution
 {
     Raw,

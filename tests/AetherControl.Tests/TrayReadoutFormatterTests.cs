@@ -29,6 +29,44 @@ public class TrayReadoutFormatterTests
     }
 
     [Fact]
+    public void Format_MissingReadings_ShowPlaceholder()
+    {
+        var snapshot = new HardwareSnapshot
+        {
+            Cpu = new CpuInfo { TemperatureCelsius = 0 },
+            Gpu = new GpuInfo { TemperatureCelsius = 0 },
+            Memory = new MemoryInfo { TotalBytes = 0 }
+        };
+
+        var preferences = new List<TrayMetricPreference>
+        {
+            new() { Metric = MetricKind.CpuTemperature, Enabled = true, Order = 0 },
+            new() { Metric = MetricKind.GpuTemperature, Enabled = true, Order = 1 },
+            new() { Metric = MetricKind.RamUtilisationPercent, Enabled = true, Order = 2 }
+        };
+
+        var result = TrayReadoutFormatter.Format(snapshot, preferences);
+
+        Assert.Equal("CPU --  ·  GPU --  ·  RAM --", result);
+    }
+
+    [Fact]
+    public void Format_RealZeroRamUtilisation_StillShowsZero()
+    {
+        var snapshot = new HardwareSnapshot
+        {
+            Memory = new MemoryInfo { UsedBytes = 0, TotalBytes = 16_000_000_000 }
+        };
+
+        var preferences = new List<TrayMetricPreference>
+        {
+            new() { Metric = MetricKind.RamUtilisationPercent, Enabled = true, Order = 0 }
+        };
+
+        Assert.Equal("RAM 0%", TrayReadoutFormatter.Format(snapshot, preferences));
+    }
+
+    [Fact]
     public void Format_NoEnabledMetrics_ReturnsEmptyString()
     {
         var snapshot = new HardwareSnapshot();

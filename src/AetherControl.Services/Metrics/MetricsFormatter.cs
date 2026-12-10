@@ -147,10 +147,14 @@ public static class MetricsFormatter
             {
                 deviceId = d.DeviceId,
                 model = d.Model,
-                temperatureC = d.TemperatureQuality == MetricQuality.Unsupported ? (double?)null : d.TemperatureCelsius,
+                // A drive without a SMART sensor, or without a resolved capacity/free-space
+                // reading, has null fields — not a fabricated 0 that looks measured.
+                temperatureC = d.TemperatureQuality == MetricQuality.Good ? d.TemperatureCelsius : (double?)null,
                 health = d.Health.ToString(),
-                capacityGb = Math.Round(d.CapacityGb, 1),
-                freeGb = Math.Round(d.FreeGb, 1)
+                capacityGb = d.CapacityBytes > 0 ? Math.Round(d.CapacityGb, 1) : (double?)null,
+                freeGb = d.FreeSpaceQuality is MetricQuality.Good or MetricQuality.Stale
+                    ? Math.Round(d.FreeGb, 1)
+                    : (double?)null
             }),
             motherboard = new
             {

@@ -153,6 +153,33 @@ public class MetricsFormatterTests
         Assert.Contains("\"vramTotalMb\":null", json);
     }
 
+    [Fact]
+    public void Json_DriveWithoutReadings_HasNullFields()
+    {
+        var snapshot = new HardwareSnapshot
+        {
+            Drives =
+            [
+                new StorageDriveInfo
+                {
+                    DeviceId = "nvme0",
+                    Model = "No sensor",
+                    TemperatureCelsius = 0,
+                    TemperatureQuality = MetricQuality.Unsupported,
+                    CapacityBytes = 0,
+                    FreeBytes = 0,
+                    FreeSpaceQuality = MetricQuality.Unavailable
+                }
+            ]
+        };
+
+        var json = MetricsFormatter.FormatJson(snapshot, "0.9.11");
+
+        Assert.Contains("\"temperatureC\":null", json);
+        Assert.Contains("\"capacityGb\":null", json);
+        Assert.Contains("\"freeGb\":null", json);
+    }
+
     private static int CountOccurrences(string text, string value)
     {
         var count = 0;
