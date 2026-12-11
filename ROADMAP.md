@@ -17,24 +17,21 @@ Source of truth for progress on this build. Updated as work lands.
       `SHA256SUMS.txt`; packaged exe reports 0.9.11 and the zip contains the `.pri`. The local,
       ignored `src/AetherControl.App/published_app` folder is removed from the payload because CI
       never sees it.
-- [x] **Tag and draft state recorded.** Local `v0.9.11` was on `d49478e` (14 Nov), before the
-      eight fix commits; the draft GitHub release still has that old installer and an auto-generated
-      body. The tag moves to the release commit and the draft gets the new notes and assets only
-      after approval.
-- Not done yet: **nothing is pushed**. Publishing needs approval, in this order:
-      1. `git push origin main` (the release commit and the fixes it contains).
-      2. `gh release delete v0.9.11 --yes` — the stale draft's assets are from 14 Nov and its body
-         is auto-generated; `gh release create` in `release.yml` would fail while it exists.
-      3. `git push origin refs/tags/v0.9.11 --force` — this **rewrites a tag already on GitHub**
-         (`d49478e` → release commit) and starts the Release workflow.
-      4. Watch the Release run; it rebuilds on a clean runner and opens a new draft. Its artifacts,
-         and therefore their hashes, will differ from the local `dist` files.
-      5. `gh release edit v0.9.11 --notes-file docs/releases/0.9.11.md`, then check the three assets
-         and the release's `SHA256SUMS.txt`.
-      Fallback if the force-updated tag does not start the workflow: create the draft by hand from
-      `dist/AetherControl-0.9.11-x64-Setup.exe`, `-portable.zip` and `SHA256SUMS.txt`.
-- After publish: update the `v0.9.6` badge in `docs/index.html` and the README screenshots.
-      The local `scripts/package.py` still says 0.9.6 and is not part of the release path.
+- [x] **Tag and draft state.** `v0.9.11` was on `d49478e` (14 Nov), before the eight fix commits;
+      the draft GitHub release still had that old installer and an auto-generated body. The tag now
+      points at the release commit, and the stale draft is replaced by the CI-built one.
+- [x] **Publish runbook, run 2026-12-11 after approval.**
+      1. `git push origin main` — done (`2bc9b83`).
+      2. `gh release delete v0.9.11 --yes` — done; the old assets were from 14 Nov.
+      3. `git push origin refs/tags/v0.9.11 --force` — done; this **rewrote a tag already on GitHub**
+         (`d49478e` → `2bc9b83`) and started the Release workflow.
+      4. Release run `48678134634` finished green in 4m 6s, rebuilt on a clean runner and opened a
+         new draft. The payload hashes differ from the local `dist` files, as expected.
+      5. `gh release edit v0.9.11 --notes-file docs/releases/0.9.11.md` — done; `SHA256SUMS.txt` in
+         the release matches both uploaded payloads.
+- The draft is **not public yet**; publishing it is the remaining step. Then update the `v0.9.6`
+      badge in `docs/index.html` and the README screenshots. The local `scripts/package.py` still
+      says 0.9.6 and is not part of the release path.
 
 ## Phase 80 — History chart breaks at a gap (2026-12-10)
 - [x] **A missing load sample no longer draws a steady line.** History never stores an absent
