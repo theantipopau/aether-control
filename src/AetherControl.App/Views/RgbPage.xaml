@@ -29,7 +29,7 @@
         <StackPanel Spacing="20">
 
             <controls:PageHero Glyph="&#xE790;" Eyebrow="Lighting" Title="RGB Control"
-                               Subtitle="ASUS Aura motherboard headers and Corsair keyboards and mice are driven directly over USB, with no Armoury Crate or iCUE. Everything else routes through OpenRGB's SDK server (127.0.0.1:6742) when it's running.">
+                               Subtitle="ASUS Aura motherboard headers and supported Corsair keyboards and mice are driven directly over USB, with no Armoury Crate or iCUE. Everything else routes through OpenRGB's SDK server (127.0.0.1:6742) when it's running.">
                 <controls:PageHero.Actions>
                     <StackPanel Orientation="Horizontal" Spacing="8">
                         <ProgressRing IsActive="{x:Bind ViewModel.IsScanning, Mode=OneWay}" Width="18" Height="18"
@@ -71,7 +71,7 @@
                             Visibility="{x:Bind ViewModel.Devices, Mode=OneWay, Converter={StaticResource CollectionEmptyToVisibilityConverter}}">
                         <StackPanel Orientation="Horizontal" Spacing="12">
                             <FontIcon Glyph="&#xE946;" FontSize="18" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Top" />
-                            <TextBlock Text="No controllable devices found. Corsair keyboards/mice are detected automatically; everything else needs OpenRGB running with its SDK server enabled, then Rescan."
+                            <TextBlock Text="No controllable devices found. ASUS Aura boards and supported Corsair keyboards and mice are found automatically; everything else needs OpenRGB running with its SDK server enabled, then Rescan."
                                        Style="{StaticResource SecondaryTextStyle}" TextWrapping="Wrap" MaxWidth="640" />
                         </StackPanel>
                     </Border>

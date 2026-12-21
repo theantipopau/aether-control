@@ -26,6 +26,11 @@ public sealed class GamingProfileService(ILogger<GamingProfileService> logger)
     private int? _boostedProcessId;
     private ProcessPriorityClass? _previousPriority;
 
+    /// <summary>True while there is something to put back, including after a partly failed
+    /// <see cref="Enable"/>. Success alone used to decide this, so closing the app after a partial
+    /// failure left the High Performance plan on.</summary>
+    public bool IsApplied => _applied;
+
     public bool Enable()
     {
         try
@@ -109,9 +114,12 @@ public sealed class GamingProfileService(ILogger<GamingProfileService> logger)
             _previousPriority = process.PriorityClass;
             process.PriorityClass = ProcessPriorityClass.High;
         }
-        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or Win32Exception)
         {
-            // Foreground process exited or is a protected system process — nothing to boost.
+            // It exited, or it is protected: anti-cheat refuses the change with "access denied"
+            // (Win32Exception). The priority boost is a bonus, so the rest of the profile still counts.
+            _boostedProcessId = null;
+            _previousPriority = null;
         }
     }
 
@@ -127,7 +135,7 @@ public sealed class GamingProfileService(ILogger<GamingProfileService> logger)
             using var process = Process.GetProcessById(processId);
             process.PriorityClass = priority;
         }
-        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException)
+        catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or Win32Exception)
         {
         }
         finally
@@ -157,6 +165,10 @@ public sealed class GamingProfileService(ILogger<GamingProfileService> logger)
     {
         using var process = RunPowerCfg($"/setactive {schemeGuid:D}");
         process.WaitForExit();
+        if (process.ExitCode != 0)
+        {
+            throw new InvalidOperationException($"powercfg could not switch to power plan {schemeGuid:D}.");
+        }
     }
 
     private static Process RunPowerCfg(string arguments)

@@ -50,7 +50,7 @@
                                         <TextBlock Style="{StaticResource SecondaryTextStyle}" TextWrapping="Wrap">
                                             <Run Text="Current: " /><Run Text="{Binding CurrentVersion}" />
                                         </TextBlock>
-                                        <HyperlinkButton Content="Vendor support page" NavigateUri="{Binding VendorPageUrl}"
+                                        <HyperlinkButton AutomationProperties.HelpText="{Binding Component}" Content="Vendor support page" NavigateUri="{Binding VendorPageUrl}"
                                                          Style="{StaticResource AccentHyperlinkButtonStyle}"
                                                          Visibility="{Binding VendorPageUrl, Converter={StaticResource StringToVisibilityConverter}}" />
                                     </StackPanel>

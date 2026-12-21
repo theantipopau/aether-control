@@ -66,12 +66,13 @@
                     </Grid>
                     <ToggleButton x:Name="AlwaysOnTopToggle" Grid.Column="1" Content="PIN" FontSize="10" FontWeight="SemiBold" Width="44"
                                   Style="{StaticResource PortraitHeaderIconButtonStyle}" Margin="0,0,8,0"
-                                  Checked="OnAlwaysOnTopChanged" Unchecked="OnAlwaysOnTopChanged" ToolTipService.ToolTip="Always on top" />
+                                  Checked="OnAlwaysOnTopChanged" Unchecked="OnAlwaysOnTopChanged" ToolTipService.ToolTip="Always on top" AutomationProperties.Name="Always on top" />
                     <ToggleButton x:Name="OledToggle" Grid.Column="2" Content="OLED" FontSize="10" FontWeight="SemiBold" Width="44"
                                   Style="{StaticResource PortraitHeaderIconButtonStyle}" Margin="0,0,8,0"
-                                  Checked="OnOledToggleChanged" Unchecked="OnOledToggleChanged" ToolTipService.ToolTip="Pure black (OLED)" />
+                                  Checked="OnOledToggleChanged" Unchecked="OnOledToggleChanged" ToolTipService.ToolTip="Pure black (OLED)" AutomationProperties.Name="Pure black background" />
                     <ToggleButton x:Name="FillScreenToggle" Grid.Column="3" Content="FILL" FontSize="10" FontWeight="SemiBold" Width="44"
                                   Style="{StaticResource PortraitHeaderIconButtonStyle}" Margin="0,0,8,0"
+                                  AutomationProperties.Name="Fill this monitor"
                                   Checked="OnFillScreenChecked" Unchecked="OnFillScreenUnchecked"
                                   ToolTipService.ToolTip="Fill whichever monitor this window is currently on — drag it onto your portrait monitor first, then toggle this. While on, the window follows you if you drag it to another monitor; uncheck to resize freely. Toggle again to restore." />
                     <!-- SIZE: cycles 100 → 80 → 65 → 50% of the 768x1366 design size (centred on the
@@ -79,12 +80,14 @@
                          refreshed in code-behind after every resize, including manual ones. -->
                     <Button x:Name="SizeCycleButton" Grid.Column="4" Content="100%" FontSize="10" FontWeight="SemiBold" Width="44"
                             Style="{StaticResource PortraitHeaderIconButtonStyle}" Margin="0,0,8,0"
+                            AutomationProperties.Name="Next window size"
                             Click="OnSizeCycleClick"
                             ToolTipService.ToolTip="Shrink to the next size preset (100% → 80% → 65% → 50% of 768×1366) and centre it on this display. Cycles back to full after the smallest — FILL turns off first if it was on." />
                     <!-- MON: hops to the next connected display at the same size (centred), instead
                          of dragging the panel across the desktop by hand. -->
                     <Button x:Name="MoveMonitorButton" Grid.Column="5" Content="MON" FontSize="10" FontWeight="SemiBold" Width="44"
                             Style="{StaticResource PortraitHeaderIconButtonStyle}"
+                            AutomationProperties.Name="Move to the next monitor"
                             Click="OnMoveMonitorClick"
                             ToolTipService.ToolTip="Move to the next connected display, keeping this size (FILL stays locked to the new display). One click instead of a long drag." />
                 </Grid>

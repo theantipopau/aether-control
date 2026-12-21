@@ -9,6 +9,11 @@ public sealed class AlertSettings
     public double GpuTemperatureThreshold { get; set; } = 85;
     /// <summary>Warn when a case-fan header that was spinning reads 0 RPM.</summary>
     public bool FanStopEnabled { get; set; } = true;
+    public bool DriveEnabled { get; set; } = true;
+    public double DriveTemperatureThreshold { get; set; } = 75;
+    /// <summary>Off by default: a full RAM is normal in some work and harms nothing.</summary>
+    public bool RamEnabled { get; set; }
+    public double RamLoadThreshold { get; set; } = 95;
 }
 
 /// <summary>

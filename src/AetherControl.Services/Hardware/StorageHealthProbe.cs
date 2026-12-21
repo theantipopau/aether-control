@@ -168,7 +168,6 @@ internal static class StorageHealthProbe
                     // A real prior reading exists — just not confirmed as of this poll.
                     freeBytes = lastGoodFreeBytes;
                     freeSpaceQuality = MetricQuality.Stale;
-                    StorageDiagnosticLog.Write($"{deviceId} STALE — no fresh free-space reading this poll, using last good {freeBytes / 1024.0 / 1024.0 / 1024.0:0.00}GB");
                 }
                 else
                 {
@@ -259,9 +258,8 @@ internal static class StorageHealthProbe
                 }
             }
         }
-        catch (ManagementException ex)
+        catch (ManagementException)
         {
-            StorageDiagnosticLog.Write($"BULK QUERY EXCEPTION: {ex.Message}");
             // Empty on a failed bulk query — every disk falls back to QueryPhysicalDisks' own
             // last-good-value/stale handling rather than this method inventing a 0 of its own.
             return new Dictionary<string, double>();
@@ -272,12 +270,7 @@ internal static class StorageHealthProbe
             .Select(d => (LogicalDeviceId: d.Name.TrimEnd('\\', '/'), FreeBytes: (double)d.TotalFreeSpace))
             .ToList();
 
-        var result = ComputeFreeSpaceByPhysicalDisk(logicalToPartitionLinks, diskToPartitionLinks, readyDrives, StorageDiagnosticLog.Write);
-
-        StorageDiagnosticLog.Write(
-            $"RESULT: {string.Join(" | ", result.Select(kv => $"{kv.Key}={kv.Value / 1024.0 / 1024.0 / 1024.0:0.00}GB"))}");
-
-        return result;
+        return ComputeFreeSpaceByPhysicalDisk(logicalToPartitionLinks, diskToPartitionLinks, readyDrives);
     }
 
     /// <summary>

@@ -64,6 +64,9 @@ public static class SensorContenders
         }
     }
 
+    /// <summary>iCUE drives the same Corsair devices the Lighting page does, so the two overwrite each other.</summary>
+    public static bool IsICueRunning() => Running().Contains("Corsair iCUE");
+
     /// <summary>Pure mapping from running process names to friendly labels (testable).</summary>
     public static IReadOnlyList<string> Match(IEnumerable<string> runningProcessNames)
     {

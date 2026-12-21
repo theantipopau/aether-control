@@ -86,7 +86,7 @@
                     <Rectangle Height="1" Fill="{StaticResource BorderSubtleBrush}" />
 
                     <controls:SectionHeader Label="Game Profiles" />
-                    <TextBlock Text="Track a game's executable — Gaming Profile applies automatically the moment it launches, and reverts once every tracked game has closed."
+                    <TextBlock Text="Track a game's executable — Gaming Profile applies automatically the moment it launches, and reverts once every tracked game has closed. A game can also switch your lighting to one colour while it runs, on devices you have already set on the Lighting page."
                                Style="{StaticResource SecondaryTextStyle}" TextWrapping="Wrap" />
 
                     <Grid ColumnDefinitions="*,*,Auto" ColumnSpacing="8">
@@ -99,8 +99,9 @@
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
                                 <controls:HoverCard Margin="0,0,0,8">
-                                    <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto" ColumnSpacing="12">
-                                        <CheckBox Grid.Column="0" IsChecked="{Binding IsEnabled, Mode=OneWay}"
+                                    <Grid ColumnDefinitions="Auto,Auto,*,Auto,Auto,Auto" ColumnSpacing="12">
+                                        <CheckBox Grid.Column="0" IsChecked="{Binding IsEnabled, Mode=OneWay}" MinWidth="0"
+                                                  AutomationProperties.Name="{Binding EnabledAutomationName}"
                                                   Command="{Binding ElementName=RootPage, Path=ViewModel.ToggleGameProfileEnabledCommand}"
                                                   CommandParameter="{Binding}" />
                                         <FontIcon Grid.Column="1" Glyph="&#xE7FC;" FontSize="18" Foreground="{StaticResource AetherAccentBrush}" VerticalAlignment="Center" />
@@ -116,7 +117,12 @@
                                                 <TextBlock Text="RUNNING" FontSize="10" FontWeight="SemiBold" Foreground="{StaticResource AetherAccentBrush}" />
                                             </StackPanel>
                                         </Border>
-                                        <Button Grid.Column="4" Content="Remove" VerticalAlignment="Center"
+                                        <ComboBox Grid.Column="4" VerticalAlignment="Center" ItemsSource="{Binding LightingOptions}"
+                                                  SelectedItem="{Binding Lighting}" SelectionChanged="OnGameLightingChanged"
+                                                  ToolTipService.ToolTip="Lighting while this game runs"
+                                                  AutomationProperties.Name="{Binding LightingAutomationName}" />
+                                        <Button Grid.Column="5" Content="Remove" VerticalAlignment="Center"
+                                                AutomationProperties.Name="{Binding RemoveAutomationName}"
                                                 Command="{Binding ElementName=RootPage, Path=ViewModel.RemoveGameProfileCommand}"
                                                 CommandParameter="{Binding}" />
                                     </Grid>
@@ -170,7 +176,7 @@
                                           DisplayMemberPath="Name"
                                           SelectedIndex="{x:Bind ViewModel.SelectedCurvePresetIndex, Mode=TwoWay}"
                                           IsEnabled="{x:Bind ViewModel.IsManualFanControlEnabled, Mode=OneWay}"
-                                          ToolTipService.ToolTip="Temperature → fan-speed preset. The curve drives every channel from the temperature source below." />
+                                          ToolTipService.ToolTip="Temperature → fan-speed preset. It drives each fan set to Main curve from the temperature source below." />
                                 <Button Grid.Column="1" Content="Apply curve" Command="{x:Bind ViewModel.StartFanCurveCommand}"
                                         IsEnabled="{x:Bind ViewModel.IsManualFanControlEnabled, Mode=OneWay}" />
                                 <Button Grid.Column="2" Content="Stop" Command="{x:Bind ViewModel.StopActiveFanCurveCommand}"
@@ -203,7 +209,7 @@
                                 <controls:HoverCard Margin="0,0,0,8">
                                     <!-- The slider shares the free width with the name instead of a fixed
                                          220 px, so this row cannot run past the card on a narrow page. -->
-                                    <Grid ColumnDefinitions="Auto,*,2*,Auto,Auto" ColumnSpacing="12">
+                                    <Grid ColumnDefinitions="Auto,*,2*,Auto,Auto" RowDefinitions="Auto,Auto" ColumnSpacing="12" RowSpacing="8">
                                         <FontIcon Grid.Column="0" Glyph="&#xE9CA;" FontSize="20" Foreground="{StaticResource AetherAccentBrush}" VerticalAlignment="Center" />
                                         <StackPanel Grid.Column="1" VerticalAlignment="Center" Spacing="2">
                                             <TextBlock Text="{Binding Name}" Foreground="{StaticResource AetherTextPrimaryBrush}" FontWeight="SemiBold"
@@ -217,14 +223,23 @@
                                         <Slider Grid.Column="2" VerticalAlignment="Center" Minimum="20" Maximum="100"
                                                 Value="{Binding CurrentPercent, Mode=OneWay}"
                                                 ValueChanged="OnFanSliderChanged"
+                                                AutomationProperties.Name="{Binding SliderAutomationName}"
                                                 IsEnabled="{Binding ElementName=RootPage, Path=ViewModel.IsManualFanControlEnabled}"
                                                 ToolTipService.ToolTip="Stop the active curve to adjust manually." />
                                         <Button Grid.Column="3" VerticalAlignment="Center" Click="OnRenameFanChannelClicked"
                                                 ToolTipService.ToolTip="Rename this fan channel"
-                                                AutomationProperties.Name="Rename fan channel">
+                                                AutomationProperties.Name="{Binding RenameAutomationName}">
                                             <FontIcon Glyph="&#xE70F;" FontSize="14" />
                                         </Button>
+                                        <StackPanel Grid.Row="1" Grid.Column="1" Grid.ColumnSpan="4" Orientation="Horizontal" Spacing="10">
+                                            <TextBlock Text="While a curve runs" Style="{StaticResource SecondaryTextStyle}" VerticalAlignment="Center" />
+                                            <ComboBox MinWidth="150" ItemsSource="{Binding CurveOptions}" SelectedItem="{Binding CurveChoice}"
+                                                      SelectionChanged="OnFanCurveChoiceChanged"
+                                                      ToolTipService.ToolTip="Main curve follows the curve applied above. Leave on BIOS suits a pump."
+                                                      AutomationProperties.Name="{Binding CurveAutomationName}" />
+                                        </StackPanel>
                                         <Button Grid.Column="4" Content="Auto" VerticalAlignment="Center"
+                                                AutomationProperties.Name="{Binding AutoAutomationName}"
                                                 Command="{Binding ElementName=RootPage, Path=ViewModel.ResetFanToAutomaticCommand}"
                                                 CommandParameter="{Binding}"
                                                 IsEnabled="{Binding ElementName=RootPage, Path=ViewModel.IsManualFanControlEnabled}"
@@ -317,7 +332,7 @@
                         <ItemsControl.ItemTemplate>
                             <DataTemplate>
                                 <Grid ColumnDefinitions="Auto,Auto,*,Auto" Margin="0,0,0,6" ColumnSpacing="8">
-                                    <CheckBox Grid.Column="0" IsChecked="{Binding IsSelected, Mode=TwoWay}" MinWidth="0" />
+                                    <CheckBox Grid.Column="0" IsChecked="{Binding IsSelected, Mode=TwoWay}" MinWidth="0" AutomationProperties.Name="{Binding Name}" />
                                     <FontIcon Grid.Column="1" Glyph="&#xE8B7;" FontSize="16" Foreground="{StaticResource TextSecondaryBrush}" VerticalAlignment="Center" />
                                     <StackPanel Grid.Column="2" VerticalAlignment="Center">
                                         <TextBlock Text="{Binding Name}" Foreground="{StaticResource AetherTextPrimaryBrush}" TextTrimming="CharacterEllipsis" />

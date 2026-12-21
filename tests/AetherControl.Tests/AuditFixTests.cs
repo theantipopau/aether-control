@@ -93,6 +93,46 @@ public sealed class AuditFixTests : IDisposable
         public Task<OptimisationResult> CleanLocationsAsync(IReadOnlyList<string> paths, CancellationToken ct = default) => throw new NotSupportedException();
     }
 
+    private sealed class FakeRgb : IRgbService
+    {
+        public List<string> Shown { get; } = [];
+        public Task ShowTemporaryColorAsync(byte r, byte g, byte b) { Shown.Add($"{r:X2}{g:X2}{b:X2}"); return Task.CompletedTask; }
+        public Task EndTemporaryColorAsync() { Shown.Add("saved"); return Task.CompletedTask; }
+        public Task ReleaseAsync() => Task.CompletedTask;
+        public int Brightness => 100;
+        public bool RestoreAtStartup { get; set; }
+        public Task<IReadOnlyList<RgbDeviceInfo>> DiscoverDevicesAsync(CancellationToken ct = default) => throw new NotSupportedException();
+        public Task SetColorAsync(string deviceId, byte r, byte g, byte b, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task SetBrightnessAsync(int percent, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task RestoreAsync(CancellationToken ct = default) => throw new NotSupportedException();
+        public Task SetEffectAsync(string deviceId, string effectName, CancellationToken ct = default) => throw new NotSupportedException();
+        public Task SaveToDeviceAsync(string deviceId, CancellationToken ct = default) => throw new NotSupportedException();
+        public bool IsAuraSyncInstalled() => false;
+        public void LaunchAuraSync() { }
+    }
+
+    [Fact]
+    public async Task GameLighting_ShowsWhileTheGameRuns_ThenPutsTheSavedLightingBack()
+    {
+        var rgb = new FakeRgb();
+        var path = Path.Combine(_dir, "games.json");
+        var service = new GameProfileService(new FakeOptimisation(), rgb, NullLogger<GameProfileService>.Instance, path);
+        await service.AddProfileAsync("Plain", "plain.exe");
+        await service.AddProfileAsync("Red game", "red.exe");
+        await service.SetLightingAsync(service.GetProfiles().Single(p => p.Name == "Red game").Id, "Red");
+
+        service.Apply(new HashSet<string> { "plain" }); // keeps lighting: nothing is sent
+        service.Apply(new HashSet<string> { "plain", "red" });
+        service.Apply(new HashSet<string> { "plain", "red" }); // still running: not sent again
+        service.Apply(new HashSet<string> { "plain" });
+        service.Apply(new HashSet<string> { "red" });
+        service.Dispose(); // the app closes mid-game
+
+        Assert.Equal(["FF2D2D", "saved", "FF2D2D", "saved"], rgb.Shown);
+        var reloaded = new GameProfileService(new FakeOptimisation(), rgb, NullLogger<GameProfileService>.Instance, path);
+        Assert.Equal("Red", reloaded.GetProfiles().Single(p => p.Name == "Red game").Lighting);
+    }
+
     [Theory]
     [InlineData("disable")]
     [InlineData("remove")]
@@ -100,7 +140,7 @@ public sealed class AuditFixTests : IDisposable
     public async Task GameProfile_RevertsWhenItsEntryGoesAwayMidGame(string how)
     {
         var optimisation = new FakeOptimisation();
-        var service = new GameProfileService(optimisation, NullLogger<GameProfileService>.Instance, Path.Combine(_dir, "games.json"));
+        var service = new GameProfileService(optimisation, new FakeRgb(), NullLogger<GameProfileService>.Instance, Path.Combine(_dir, "games.json"));
         await service.AddProfileAsync("Game", "game.exe");
         var id = service.GetProfiles().Single().Id;
         var running = new HashSet<string> { "game" };

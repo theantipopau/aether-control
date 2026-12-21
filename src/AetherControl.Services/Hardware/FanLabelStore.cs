@@ -10,7 +10,8 @@ namespace AetherControl.Services.Hardware;
 public sealed class FanLabelStore
 {
     private readonly string _path = JsonFile.InAppData("fan-labels.json");
-    private readonly Dictionary<string, string> _labels;
+    // Replaced, not edited: the fan curve reads labels on the poll thread.
+    private Dictionary<string, string> _labels;
 
     public FanLabelStore() => _labels = JsonFile.Load<Dictionary<string, string>>(_path) ?? [];
 
@@ -18,15 +19,17 @@ public sealed class FanLabelStore
 
     public void SetLabel(string id, string label)
     {
+        var labels = new Dictionary<string, string>(_labels);
         if (string.IsNullOrWhiteSpace(label))
         {
-            _labels.Remove(id);
+            labels.Remove(id);
         }
         else
         {
-            _labels[id] = label;
+            labels[id] = label;
         }
 
+        _labels = labels;
         JsonFile.Save(_path, _labels);
     }
 }

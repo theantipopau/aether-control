@@ -58,10 +58,10 @@
                         <controls:HoverCard Margin="0,0,0,8">
                             <StackPanel Spacing="6">
                                 <TextBlock Text="{Binding Vendor}" Foreground="{StaticResource AetherTextPrimaryBrush}" FontWeight="SemiBold" />
-                                <StackPanel Orientation="Horizontal" Spacing="16">
-                                    <HyperlinkButton Content="DPI Software" NavigateUri="{Binding DpiSoftwareUrl}" Style="{StaticResource AccentHyperlinkButtonStyle}" />
-                                    <HyperlinkButton Content="Vendor Website" NavigateUri="{Binding WebsiteUrl}" Style="{StaticResource AccentHyperlinkButtonStyle}" />
-                                    <HyperlinkButton Content="Firmware/Support" NavigateUri="{Binding FirmwareUrl}" Style="{StaticResource AccentHyperlinkButtonStyle}" />
+                                <StackPanel Orientation="Horizontal" Spacing="16" AutomationProperties.Name="{Binding Vendor}">
+                                    <HyperlinkButton AutomationProperties.HelpText="{Binding Vendor}" Content="DPI Software" NavigateUri="{Binding DpiSoftwareUrl}" Style="{StaticResource AccentHyperlinkButtonStyle}" />
+                                    <HyperlinkButton AutomationProperties.HelpText="{Binding Vendor}" Content="Vendor Website" NavigateUri="{Binding WebsiteUrl}" Style="{StaticResource AccentHyperlinkButtonStyle}" />
+                                    <HyperlinkButton AutomationProperties.HelpText="{Binding Vendor}" Content="Firmware/Support" NavigateUri="{Binding FirmwareUrl}" Style="{StaticResource AccentHyperlinkButtonStyle}" />
                                 </StackPanel>
                             </StackPanel>
                         </controls:HoverCard>

@@ -9,6 +9,9 @@ public sealed class FanCurveSettings
     public string? ActiveCurve { get; set; }
     public FanCurveSource Source { get; set; }
     public List<FanCurvePoint> CustomPoints { get; set; } = [];
+    /// <summary>Per fan header: a curve name, <see cref="FanCurveSettingsStore.FollowMain"/> or
+    /// <see cref="FanCurveSettingsStore.LeaveOnBios"/>. Absent means nobody has chosen.</summary>
+    public Dictionary<string, string> Channels { get; set; } = [];
 }
 
 /// <summary>
@@ -18,6 +21,8 @@ public sealed class FanCurveSettings
 public sealed class FanCurveSettingsStore
 {
     public const string CustomName = "Custom";
+    public const string FollowMain = "Main curve";
+    public const string LeaveOnBios = "Leave on BIOS";
     private const int MinPercent = 20; // the same floor HardwareMonitorService.SetPercent enforces
 
     /// <summary>The editor offers one slider per temperature here, so points can never be out of order.</summary>
@@ -30,7 +35,32 @@ public sealed class FanCurveSettingsStore
     {
         _path = path ?? JsonFile.InAppData("fan-curve.json");
         _settings = JsonFile.Load<FanCurveSettings>(_path) ?? new FanCurveSettings();
+        _settings.Channels ??= [];
     }
+
+    public IReadOnlyList<string> ChannelOptions => [FollowMain, LeaveOnBios, .. Curves.Select(c => c.Name)];
+
+    /// <summary>What a header does while a curve runs. Until someone chooses, a header named as a pump
+    /// stays with the BIOS: slowing a pump with the case fans can overheat the CPU.</summary>
+    public string ChannelChoice(string channelId, string channelName) =>
+        _settings.Channels.TryGetValue(channelId, out var choice) ? choice
+        : channelName.Contains("pump", StringComparison.OrdinalIgnoreCase) ? LeaveOnBios
+        : FollowMain;
+
+    public void SaveChannelChoice(string channelId, string choice)
+    {
+        // Replaced, not edited: the poll thread reads this dictionary while the page writes it.
+        _settings.Channels = new Dictionary<string, string>(_settings.Channels) { [channelId] = choice };
+        JsonFile.Save(_path, _settings);
+    }
+
+    /// <summary>The curve a header follows while <paramref name="main"/> runs, or null for the BIOS.</summary>
+    public FanCurve? CurveFor(string channelId, string channelName, FanCurve main) => ChannelChoice(channelId, channelName) switch
+    {
+        LeaveOnBios => null,
+        FollowMain => main,
+        var name => Curves.FirstOrDefault(c => c.Name == name) ?? main
+    };
 
     public FanCurveSource Source => _settings.Source;
 

@@ -94,6 +94,16 @@ public interface IRgbService
 
     Task SetEffectAsync(string deviceId, string effectName, CancellationToken ct = default);
 
+    /// <summary>Shows one colour without remembering it, on the devices that have lighting saved here
+    /// (the only ones that can be put back). Used while a tracked game runs.</summary>
+    Task ShowTemporaryColorAsync(byte r, byte g, byte b);
+
+    /// <summary>Puts the saved lighting back after <see cref="ShowTemporaryColorAsync"/>.</summary>
+    Task EndTemporaryColorAsync();
+
+    /// <summary>Hands devices that need a running program back to their own lighting, at exit.</summary>
+    Task ReleaseAsync();
+
     /// <summary>Commit current lighting to the device's own flash (only where <c>CanSaveToDevice</c>).</summary>
     Task SaveToDeviceAsync(string deviceId, CancellationToken ct = default);
 
@@ -147,6 +157,9 @@ public interface IGameProfileService : IDisposable
     Task RemoveProfileAsync(string id, CancellationToken ct = default);
 
     Task SetEnabledAsync(string id, bool enabled, CancellationToken ct = default);
+
+    /// <summary>Sets the colour shown while the game runs (one of <c>GameLighting.Names</c>).</summary>
+    Task SetLightingAsync(string id, string lighting, CancellationToken ct = default);
 
     /// <summary>Fires after a profile is added/removed/toggled, or a tracked game's running state
     /// changes — from a background thread, so subscribers must marshal to the UI thread themselves.</summary>

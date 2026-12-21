@@ -1,3 +1,4 @@
+using AetherControl.Core.Lighting;
 using AetherControl.Core.Enums;
 
 namespace AetherControl.Core.Models;
@@ -119,6 +120,16 @@ public sealed class GameProfile
     public string ExecutableName { get; set; } = string.Empty;
     public bool IsEnabled { get; set; } = true;
     public bool IsRunning { get; set; }
+    /// <summary>One of <see cref="GameLighting.Names"/>: the colour to show while the game runs.</summary>
+    public string Lighting { get; set; } = GameLighting.Unchanged;
+    [System.Text.Json.Serialization.JsonIgnore]
+    public IReadOnlyList<string> LightingOptions => GameLighting.Names;
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string LightingAutomationName => $"Lighting while {Name} runs";
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string EnabledAutomationName => $"Track {Name}";
+    [System.Text.Json.Serialization.JsonIgnore]
+    public string RemoveAutomationName => $"Remove {Name}";
 }
 
 // Record for the same reason as StorageDriveInfo (AetherControl.Core.Models.HardwareModels) — backs
@@ -146,6 +157,13 @@ public sealed class FanControlChannel
     public string Name { get; set; } = string.Empty;
     public double CurrentPercent { get; set; }
     public bool IsSoftwareControlled { get; set; }
+    /// <summary>What this header does while a curve runs: one of <see cref="CurveOptions"/>.</summary>
+    public string CurveChoice { get; set; } = string.Empty;
+    public IReadOnlyList<string> CurveOptions { get; set; } = [];
+    public string SliderAutomationName => $"{Name} speed percent";
+    public string CurveAutomationName => $"{Name} while a curve runs";
+    public string AutoAutomationName => $"Return {Name} to automatic control";
+    public string RenameAutomationName => $"Rename {Name}";
 }
 
 public sealed class DetectedPeripheralInfo

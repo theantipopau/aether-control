@@ -27,7 +27,7 @@ public sealed partial class HistoryPage : Page
 
     private void OnViewModelPropertyChanged(object? sender, PropertyChangedEventArgs e)
     {
-        if (e.PropertyName == nameof(HistoryViewModel.ChartSegments))
+        if (e.PropertyName is nameof(HistoryViewModel.ChartSegments) or nameof(HistoryViewModel.CompareSegments))
         {
             RedrawChart();
         }
@@ -44,28 +44,27 @@ public sealed partial class HistoryPage : Page
             return;
         }
 
-        ChartLine.Data = BuildLineGeometry(width, height);
+        ChartLine.Data = BuildLineGeometry(ViewModel.ChartSegments, width, height);
+        CompareLine.Data = BuildLineGeometry(ViewModel.CompareSegments, width, height);
         ChartArea.Data = BuildAreaGeometry(width, height);
     }
 
     /// <summary>One path figure per unbroken run, not one figure for the whole series: the figure
     /// ends at a missing bucket, so the next run starts its own line instead of a straight join
     /// across an outage (HistoryChart decides where the runs are).</summary>
-    private PathGeometry? BuildLineGeometry(double width, double height)
+    private static PathGeometry? BuildLineGeometry(IReadOnlyList<IReadOnlyList<Point>> segments, double width, double height)
     {
         var geometry = new PathGeometry();
-        foreach (var segment in ViewModel.ChartSegments)
+        foreach (var segment in segments)
         {
             if (segment.Count < 2)
             {
-                // A sample with a gap on both sides has no line, so it gets a dot. Skipping it left
-                // an empty chart under a summary that counted two points (2026-12-21).
-                const double radius = 2;
+                // A sample with a gap on both sides has no line, so it gets a short mark. Skipping it
+                // left an empty chart under a summary that counted two points (2026-12-21). Shorter
+                // than one dash, so the dashed line draws it whole.
                 var centre = ScalePoint(segment[0], width, height);
-                var left = new Point(centre.X - radius, centre.Y);
-                var dot = new PathFigure { StartPoint = left };
-                dot.Segments.Add(new ArcSegment { Point = new Point(centre.X + radius, centre.Y), Size = new Size(radius, radius), SweepDirection = SweepDirection.Clockwise });
-                dot.Segments.Add(new ArcSegment { Point = left, Size = new Size(radius, radius), SweepDirection = SweepDirection.Clockwise });
+                var dot = new PathFigure { StartPoint = new Point(centre.X - 2, centre.Y) };
+                dot.Segments.Add(new LineSegment { Point = new Point(centre.X + 2, centre.Y) });
                 geometry.Figures.Add(dot);
                 continue;
             }

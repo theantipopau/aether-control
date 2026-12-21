@@ -1,5 +1,6 @@
 using System.Diagnostics;
 using AetherControl.Core.Interfaces;
+using AetherControl.Core.Lighting;
 using AetherControl.Core.Models;
 using AetherControl.Services.Infrastructure;
 using Microsoft.Extensions.Logging;
@@ -17,18 +18,22 @@ public sealed class GameProfileService : IGameProfileService
     private static readonly TimeSpan ScanInterval = TimeSpan.FromSeconds(3);
 
     private readonly IOptimisationService _optimisationService;
+    private readonly IRgbService _rgb;
     private readonly ILogger<GameProfileService> _logger;
     private readonly string _path;
     private readonly object _lock = new(); // the UI edits the list while the scan timer reads it
     private readonly List<GameProfile> _profiles;
     private readonly HashSet<string> _runningProfileIds = [];
     private Timer? _timer;
+    private string? _shownLighting; // null: nothing of ours is showing
+    private Task _lightingWork = Task.CompletedTask;
 
     public event EventHandler? ProfilesChanged;
 
-    public GameProfileService(IOptimisationService optimisationService, ILogger<GameProfileService> logger, string? path = null)
+    public GameProfileService(IOptimisationService optimisationService, IRgbService rgb, ILogger<GameProfileService> logger, string? path = null)
     {
         _optimisationService = optimisationService;
+        _rgb = rgb;
         _logger = logger;
         _path = path ?? JsonFile.InAppData("game-profiles.json");
         _profiles = JsonFile.Load<List<GameProfile>>(_path) ?? [];
@@ -56,6 +61,15 @@ public sealed class GameProfileService : IGameProfileService
             if (_profiles.FirstOrDefault(p => p.Id == id) is { } profile)
             {
                 profile.IsEnabled = enabled;
+            }
+        });
+
+    public Task SetLightingAsync(string id, string lighting, CancellationToken ct = default) =>
+        Edit(() =>
+        {
+            if (_profiles.FirstOrDefault(p => p.Id == id) is { } profile)
+            {
+                profile.Lighting = lighting;
             }
         });
 
@@ -124,6 +138,7 @@ public sealed class GameProfileService : IGameProfileService
     internal void Apply(IReadOnlySet<string> runningNames)
     {
         var nowRunning = new HashSet<string>();
+        string? lighting = null;
         lock (_lock)
         {
             foreach (var profile in _profiles)
@@ -132,6 +147,8 @@ public sealed class GameProfileService : IGameProfileService
                 if (profile.IsRunning)
                 {
                     nowRunning.Add(profile.Id);
+                    // Two games at once: the first in the list that asks for a colour wins.
+                    lighting ??= GameLighting.Find(profile.Lighting) is null ? null : profile.Lighting;
                 }
             }
         }
@@ -154,6 +171,8 @@ public sealed class GameProfileService : IGameProfileService
             _logger.LogInformation("All tracked games exited — Gaming Profile reverted automatically");
         }
 
+        ShowLighting(lighting);
+
         _runningProfileIds.Clear();
         foreach (var id in nowRunning)
         {
@@ -166,6 +185,30 @@ public sealed class GameProfileService : IGameProfileService
         }
     }
 
+    private void ShowLighting(string? lighting)
+    {
+        if (lighting == _shownLighting)
+        {
+            return;
+        }
+
+        _shownLighting = lighting;
+        // Queued behind the previous change, so a quick start and exit can't finish out of order.
+        var previous = _lightingWork;
+        _lightingWork = Task.Run(async () =>
+        {
+            await previous.ConfigureAwait(false);
+            try
+            {
+                await (GameLighting.Find(lighting) is { } c ? _rgb.ShowTemporaryColorAsync(c.R, c.G, c.B) : _rgb.EndTemporaryColorAsync()).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                _logger.LogWarning(ex, "Game lighting change failed");
+            }
+        });
+    }
+
     private static string NormalizeExecutableName(string name)
     {
         var trimmed = name.Trim();
@@ -175,6 +218,8 @@ public sealed class GameProfileService : IGameProfileService
     public void Dispose()
     {
         _timer?.Dispose();
+        ShowLighting(null);
+        _lightingWork.Wait(TimeSpan.FromSeconds(2)); // the app is closing; a stuck device must not hold it
         if (_optimisationService.IsGamingProfileActive)
         {
             // The settings to go back to are only known to this process, so closing the app

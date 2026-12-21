@@ -44,17 +44,18 @@ public sealed class CompositeRgbService(OpenRgbService openRgb, CorsairHidDirect
 
     public async Task SetColorAsync(string deviceId, byte r, byte g, byte b, CancellationToken ct = default)
     {
-        await SendColorAsync(deviceId, r, g, b, ct).ConfigureAwait(false);
+        // Remembered first: a sleeping mouse refuses it now but should still get it at the next start.
         var saved = lighting.For(deviceId);
         (saved.Color, saved.Effect) = ($"{r:X2}{g:X2}{b:X2}", null);
         lighting.Save();
+        await SendColorAsync(deviceId, r, g, b, ct).ConfigureAwait(false);
     }
 
     public async Task SetEffectAsync(string deviceId, string effectName, CancellationToken ct = default)
     {
-        await SendEffectAsync(deviceId, effectName, ct).ConfigureAwait(false);
         lighting.For(deviceId).Effect = effectName;
         lighting.Save();
+        await SendEffectAsync(deviceId, effectName, ct).ConfigureAwait(false);
     }
 
     private Task SendColorAsync(string deviceId, byte r, byte g, byte b, CancellationToken ct) => BackendOf(deviceId) switch
@@ -148,6 +149,40 @@ public sealed class CompositeRgbService(OpenRgbService openRgb, CorsairHidDirect
             throw new InvalidOperationException($"Not every device took the change: {failure.Message}", failure);
         }
     }
+
+    public async Task ShowTemporaryColorAsync(byte r, byte g, byte b)
+    {
+        if (_deviceBackends.IsEmpty)
+        {
+            await DiscoverDevicesAsync().ConfigureAwait(false);
+        }
+
+        foreach (var id in _deviceBackends.Keys.Where(lighting.Current.Devices.ContainsKey))
+        {
+            try
+            {
+                await SendColorAsync(id, r, g, b, CancellationToken.None).ConfigureAwait(false);
+            }
+            catch (Exception ex)
+            {
+                logger.LogWarning(ex, "Couldn't show the game's colour on {Device}", id);
+            }
+        }
+    }
+
+    public async Task EndTemporaryColorAsync()
+    {
+        try
+        {
+            await ResendAsync(CancellationToken.None).ConfigureAwait(false);
+        }
+        catch (Exception ex)
+        {
+            logger.LogWarning(ex, "Couldn't put the saved lighting back after a game");
+        }
+    }
+
+    public Task ReleaseAsync() => corsairDirect.ReleaseAsync();
 
     public Task SaveToDeviceAsync(string deviceId, CancellationToken ct = default) =>
         BackendOf(deviceId) == RgbBackend.AsusAuraDirect ? asusAura.SaveToDeviceAsync(deviceId) : Task.CompletedTask;

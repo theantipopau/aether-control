@@ -31,7 +31,6 @@
   <ItemGroup>
     <ProjectReference Include="..\AetherControl.Core\AetherControl.Core.csproj" />
     <ProjectReference Include="..\AetherControl.Data\AetherControl.Data.csproj" />
-    <ProjectReference Include="..\AetherControl.Plugins.Abstractions\AetherControl.Plugins.Abstractions.csproj" />
   </ItemGroup>
 
 </Project>

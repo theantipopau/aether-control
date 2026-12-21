@@ -1,6 +1,8 @@
 using System.Collections.Concurrent;
 using AetherControl.Core.Enums;
+using AetherControl.Core.Lighting;
 using AetherControl.Core.Models;
+using AetherControl.Services.Hardware;
 using HidSharp;
 using Microsoft.Extensions.Logging;
 
@@ -21,8 +23,9 @@ public sealed class CorsairHidDirectService
     private const int WriteMaxAttempts = 3;
     private const int WriteRetryDelayMs = 120;
 
-    // Known Corsair product IDs — carried over verbatim from OmenCore, where this list was built up
-    // against Matt's own real hardware and bug reports rather than guessed from a spec sheet.
+    // Older-protocol product IDs, carried over from OmenCore and not confirmed on hardware here. Some
+    // were wrong: 0x1BA4 was listed as a Dark Core mouse and is the K55 RGB PRO keyboard (its own USB
+    // descriptor says so), so it was sent mouse packets. Newer devices live in BragiPackets.Models.
     private static readonly Dictionary<int, (string Name, RgbCorsairDeviceType Type)> KnownProducts = new()
     {
         { 0x1B2D, ("K95 RGB Platinum", RgbCorsairDeviceType.Keyboard) },
@@ -45,8 +48,6 @@ public sealed class CorsairHidDirectService
         { 0x1B2E, ("Dark Core RGB", RgbCorsairDeviceType.Mouse) },
         { 0x1B4B, ("Dark Core RGB PRO", RgbCorsairDeviceType.Mouse) },
         { 0x1B4C, ("Dark Core RGB PRO SE", RgbCorsairDeviceType.Mouse) },
-        { 0x1B80, ("Dark Core RGB PRO Wireless", RgbCorsairDeviceType.Mouse) },
-        { 0x1BF0, ("Dark Core RGB PRO", RgbCorsairDeviceType.Mouse) },
         { 0x1B34, ("Ironclaw RGB", RgbCorsairDeviceType.Mouse) },
         { 0x1B3C, ("Nightsword RGB", RgbCorsairDeviceType.Mouse) },
         { 0x1B1E, ("M65 RGB Elite", RgbCorsairDeviceType.Mouse) },
@@ -61,8 +62,6 @@ public sealed class CorsairHidDirectService
         { 0x1B7A, ("Sabre RGB PRO Champion", RgbCorsairDeviceType.Mouse) },
         { 0x1B96, ("M65 RGB Ultra", RgbCorsairDeviceType.Mouse) },
         { 0x1B99, ("M65 RGB Ultra Wireless", RgbCorsairDeviceType.Mouse) },
-        { 0x1BA4, ("Dark Core RGB PRO SE Wireless", RgbCorsairDeviceType.Mouse) },
-        { 0x1B81, ("Dark Core RGB PRO Receiver", RgbCorsairDeviceType.WirelessDongle) },
         { 0x1B5D, ("Ironclaw RGB Wireless Receiver", RgbCorsairDeviceType.WirelessDongle) },
         { 0x1B3E, ("Harpoon RGB Wireless Receiver", RgbCorsairDeviceType.WirelessDongle) },
         { 0x1B65, ("Katar PRO Wireless Receiver", RgbCorsairDeviceType.WirelessDongle) },
@@ -93,6 +92,8 @@ public sealed class CorsairHidDirectService
 
     private readonly ILogger<CorsairHidDirectService> _logger;
     private readonly ConcurrentDictionary<string, TrackedDevice> _devices = new();
+    // Kept across scans: a session is what keeps a Bragi device lit, and opening the page rescans.
+    private readonly ConcurrentDictionary<string, BragiSession> _bragi = new();
     private int _brightness = 100;
 
     public CorsairHidDirectService(ILogger<CorsairHidDirectService> logger)
@@ -104,20 +105,48 @@ public sealed class CorsairHidDirectService
     {
         _devices.Clear();
         var results = new List<RgbDeviceInfo>();
-        var seenProducts = new HashSet<int>();
+        var warning = SensorContenders.IsICueRunning()
+            ? "iCUE is running and will override lighting set here. Close iCUE to take control."
+            : string.Empty;
 
         try
         {
-            foreach (var hidDevice in DeviceList.Local.GetHidDevices())
+            foreach (var product in DeviceList.Local.GetHidDevices(CorsairVendorId).GroupBy(d => d.ProductID))
             {
-                if (hidDevice.VendorID != CorsairVendorId || !seenProducts.Add(hidDevice.ProductID))
+                // One product exposes several interfaces and only the vendor one takes 65-byte lighting
+                // reports. Taking the first instead picked the K55's plain keyboard interface, whose
+                // reports are 2 bytes, so every write failed. No such interface: nothing to control.
+                var hidDevice = product.FirstOrDefault(d => OutputLength(d) == BragiPackets.ReportLength);
+                if (hidDevice is null)
                 {
                     continue;
                 }
 
-                var (name, type) = KnownProducts.TryGetValue(hidDevice.ProductID, out var info)
-                    ? info
-                    : (TryGetDescriptorName(hidDevice) ?? $"Corsair Device (0x{hidDevice.ProductID:X4})", GuessDeviceType(hidDevice.ProductID));
+                if (BragiPackets.Models.TryGetValue(product.Key, out var model))
+                {
+                    var bragiId = $"corsair-hid:{product.Key:X4}";
+                    _bragi.GetOrAdd(bragiId, _ => new BragiSession(hidDevice, model, _logger)).Device = hidDevice;
+                    results.Add(new RgbDeviceInfo
+                    {
+                        Id = bragiId,
+                        Name = $"Corsair {model.Name}",
+                        Backend = RgbBackend.CorsairDirect,
+                        DeviceType = model.Kind,
+                        LedCount = model.LedCount,
+                        SupportedModes = LightingEffects.All,
+                        Warning = warning
+                    });
+                    continue;
+                }
+
+                // An unknown product stays in the Detected Hardware list but isn't offered here:
+                // guessing a report layout means writing unknown commands to someone's device.
+                if (!KnownProducts.TryGetValue(product.Key, out var info))
+                {
+                    continue;
+                }
+
+                var (name, type) = info;
 
                 // A wireless receiver has no LEDs of its own to light — it's already visible in the
                 // Detected Hardware section (Phase 11); no point offering dead Cyan/White buttons here.
@@ -136,7 +165,8 @@ public sealed class CorsairHidDirectService
                     Backend = RgbBackend.CorsairDirect,
                     DeviceType = type.ToString(),
                     LedCount = 0,
-                    SupportedModes = ["Static", "Breathing", "Spectrum", "Wave"]
+                    SupportedModes = LightingEffects.All,
+                    Warning = warning
                 });
             }
         }
@@ -150,11 +180,32 @@ public sealed class CorsairHidDirectService
 
     public void SetBrightness(int percent) => _brightness = Math.Clamp(percent, 0, 100);
 
+    private static int OutputLength(HidDevice device)
+    {
+        try
+        {
+            return device.GetMaxOutputReportLength();
+        }
+        catch (Exception)
+        {
+            return 0; // unplugged between listing and asking
+        }
+    }
+
+    /// <summary>Hands every device we lit back to its own firmware. Called when the app closes.</summary>
+    public Task ReleaseAsync() => Task.WhenAll(_bragi.Values.Select(s => s.ReleaseAsync()));
+
     public Task SetColorAsync(string deviceId, byte r, byte g, byte b) =>
+        _bragi.TryGetValue(deviceId, out var session) ? session.SetColorAsync(r, g, b, _brightness) :
         _devices.TryGetValue(deviceId, out var device) ? SendColorAsync(device, r, g, b) : Task.CompletedTask;
 
     public Task SetEffectAsync(string deviceId, string effectName)
     {
+        if (_bragi.TryGetValue(deviceId, out var session))
+        {
+            return session.SetEffectAsync(effectName, _brightness);
+        }
+
         if (!_devices.TryGetValue(deviceId, out var device))
         {
             return Task.CompletedTask;
@@ -317,26 +368,5 @@ public sealed class CorsairHidDirectService
     {
         using var stream = device.HidDevice.Open();
         await stream.WriteAsync(report, 0, report.Length);
-    }
-
-    private static RgbCorsairDeviceType GuessDeviceType(int productId) => productId switch
-    {
-        >= 0x1B00 and <= 0x1BFF => RgbCorsairDeviceType.Mouse,
-        >= 0x0A00 and <= 0x0AFF => RgbCorsairDeviceType.Headset,
-        >= 0x0B00 and <= 0x0BFF => RgbCorsairDeviceType.MouseMat,
-        _ => RgbCorsairDeviceType.Accessory
-    };
-
-    private static string? TryGetDescriptorName(HidDevice device)
-    {
-        try
-        {
-            var name = device.GetProductName();
-            return string.IsNullOrWhiteSpace(name) ? null : name;
-        }
-        catch
-        {
-            return null;
-        }
     }
 }

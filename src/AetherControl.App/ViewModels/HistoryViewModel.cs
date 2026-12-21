@@ -34,9 +34,21 @@ public sealed partial class HistoryViewModel : ObservableObject, IDisposable
     [ObservableProperty] private string axisStart = string.Empty;
     [ObservableProperty] private string axisCentre = string.Empty;
     [ObservableProperty] private string axisEnd = string.Empty;
+    // The optional second line. It has its own scale, so its labels sit on the right-hand axis.
+    [ObservableProperty] private int compareMetricIndex;
+    [ObservableProperty] private IReadOnlyList<IReadOnlyList<Point>> compareSegments = [];
+    [ObservableProperty] private string compareTop = string.Empty;
+    [ObservableProperty] private string compareMiddle = string.Empty;
+    [ObservableProperty] private string compareBottom = string.Empty;
+    [ObservableProperty] private string compareSummary = string.Empty;
     [ObservableProperty] private string exportMessage = string.Empty;
 
     public IReadOnlyList<HistoryMetric> AvailableMetrics => HistoryMetrics.All;
+
+    public IReadOnlyList<string> CompareOptions { get; } = ["Nothing", .. HistoryMetrics.All.Select(m => m.Name)];
+
+    private HistoryMetric? CompareMetric =>
+        CompareMetricIndex >= 1 && CompareMetricIndex <= HistoryMetrics.All.Count ? HistoryMetrics.All[CompareMetricIndex - 1] : null;
 
     private HistoryMetric SelectedMetric => HistoryMetrics.All[Math.Clamp(SelectedMetricIndex, 0, HistoryMetrics.All.Count - 1)];
 
@@ -61,6 +73,8 @@ public sealed partial class HistoryViewModel : ObservableObject, IDisposable
 
     partial void OnSelectedMetricIndexChanged(int value) => _ = LoadCommand.ExecuteAsync(null);
 
+    partial void OnCompareMetricIndexChanged(int value) => _ = LoadCommand.ExecuteAsync(null);
+
     partial void OnSelectedResolutionChanged(HistoryResolution value) => _ = LoadCommand.ExecuteAsync(null);
 
     public void Dispose() => _autoRefreshTimer.Dispose();
@@ -72,14 +86,42 @@ public sealed partial class HistoryViewModel : ObservableObject, IDisposable
     {
         // Capture the selection so an overlapping load cannot label old samples with a new unit.
         var metric = SelectedMetric;
+        var compare = CompareMetric;
         var resolution = SelectedResolution;
         var to = DateTimeOffset.UtcNow;
         var from = StartOf(resolution, to);
 
         var samples = await _historyService.QueryAsync(metric.Kind, from, to, resolution);
-        if (metric != SelectedMetric || resolution != SelectedResolution)
+        var compareSamples = compare is null ? [] : await _historyService.QueryAsync(compare.Kind, from, to, resolution);
+        if (metric != SelectedMetric || compare != CompareMetric || resolution != SelectedResolution)
         {
             return; // a newer selection already started its own load
+        }
+
+        // Matches HistoryRepository's own buckets: hourly points for a day, daily points for a
+        // week or a month. A whole missing bucket is an outage, so the line breaks there.
+        var bucketSize = resolution == HistoryResolution.Daily
+            ? TimeSpan.FromHours(1)
+            : TimeSpan.FromDays(1);
+        IReadOnlyList<IReadOnlyList<Point>> Segments(IReadOnlyList<SensorSample> series) => HistoryChart
+            .BuildSegments(series, from, to, bucketSize)
+            .Select(segment => (IReadOnlyList<Point>)segment.Select(p => new Point(p.X, p.Y)).ToList())
+            .ToList();
+
+        CompareSegments = Segments(compareSamples);
+        if (compare is null || compareSamples.Count == 0)
+        {
+            CompareTop = CompareMiddle = CompareBottom = string.Empty;
+            CompareSummary = compare is null ? string.Empty : $"{compare.Name}: no samples for this range yet.";
+        }
+        else
+        {
+            var low = compareSamples.Min(s => s.Value);
+            var high = compareSamples.Max(s => s.Value);
+            CompareTop = compare.Text(high);
+            CompareMiddle = compare.Text((low + high) / 2);
+            CompareBottom = compare.Text(low);
+            CompareSummary = $"{compare.Name} (dashed, right-hand scale): Min {CompareBottom}  ·  Max {CompareTop}  ·  Avg {compare.Text(compareSamples.Average(s => s.Value))}";
         }
 
         if (samples.Count == 0)
@@ -93,16 +135,7 @@ public sealed partial class HistoryViewModel : ObservableObject, IDisposable
         var min = samples.Min(s => s.Value);
         var max = samples.Max(s => s.Value);
 
-        // Matches HistoryRepository's own buckets: hourly points for a day, daily points for a
-        // week or a month. A whole missing bucket is an outage, so the line breaks there.
-        var bucketSize = resolution == HistoryResolution.Daily
-            ? TimeSpan.FromHours(1)
-            : TimeSpan.FromDays(1);
-
-        ChartSegments = HistoryChart
-            .BuildSegments(samples, from, to, bucketSize)
-            .Select(segment => (IReadOnlyList<Point>)segment.Select(p => new Point(p.X, p.Y)).ToList())
-            .ToList();
+        ChartSegments = Segments(samples);
 
         AxisTop = metric.Text(max);
         AxisMiddle = metric.Text((min + max) / 2);
@@ -112,7 +145,7 @@ public sealed partial class HistoryViewModel : ObservableObject, IDisposable
         AxisCentre = (from + (to - from) / 2).LocalDateTime.ToString(timeFormat);
         AxisEnd = to.LocalDateTime.ToString(timeFormat);
 
-        Summary = $"Min {AxisBottom}  ·  Max {AxisTop}  ·  Avg {metric.Text(samples.Average(s => s.Value))}  ·  {samples.Count} points";
+        Summary = $"Min {AxisBottom}  ·  Max {AxisTop}  ·  Avg {metric.Text(samples.Average(s => s.Value))}  ·  {samples.Count} {(samples.Count == 1 ? "point" : "points")}";
     }
 
     private static DateTimeOffset StartOf(HistoryResolution range, DateTimeOffset to) => range switch

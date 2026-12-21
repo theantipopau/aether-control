@@ -1,4 +1,5 @@
 using AetherControl.Core.Alerts;
+using AetherControl.Core.Enums;
 using AetherControl.Core.Events;
 using AetherControl.Core.Interfaces;
 using AetherControl.Services.Hardware;
@@ -8,8 +9,8 @@ using Microsoft.Windows.AppNotifications.Builder;
 namespace AetherControl.App.Services;
 
 /// <summary>
-/// Fires a Windows toast the moment CPU or GPU temperature crosses its configured threshold, or a
-/// case fan that was spinning stops.
+/// Fires a Windows toast the moment a CPU, GPU or drive temperature (or the memory load) crosses its
+/// configured threshold, or a case fan that was spinning stops.
 /// Edge-triggered with hysteresis, not "notify on every poll while above threshold" — without
 /// that, a CPU sitting right at 85°C would spam a new toast every second. Requires
 /// <see cref="AppNotificationManager.Register"/> to have been called once at app startup
@@ -24,6 +25,8 @@ public sealed class TemperatureAlertService : IDisposable
     // where they are unit-tested.
     private readonly TemperatureAlertGate _cpuGate = new();
     private readonly TemperatureAlertGate _gpuGate = new();
+    private readonly TemperatureAlertGate _ramGate = new();
+    private readonly Dictionary<string, TemperatureAlertGate> _driveGates = [];
     private readonly FanLabelStore _fanLabels;
     private readonly FanStopMonitor _fanStops = new();
 
@@ -46,6 +49,30 @@ public sealed class TemperatureAlertService : IDisposable
             {
                 Raise("Fan stopped", $"{_fanLabels.GetLabel(fan, fan)} was spinning and now reads 0 RPM. Check the fan and its cable.");
             }
+        }
+
+        if (settings.DriveEnabled)
+        {
+            foreach (var drive in e.Snapshot.Drives)
+            {
+                if (drive.TemperatureQuality != MetricQuality.Good)
+                {
+                    continue; // a carried-over value is not a new reading
+                }
+
+                if (!_driveGates.TryGetValue(drive.DeviceId, out var gate))
+                {
+                    _driveGates[drive.DeviceId] = gate = new TemperatureAlertGate();
+                }
+
+                CheckThreshold(drive.TemperatureCelsius, settings.DriveTemperatureThreshold, drive.Model, gate);
+            }
+        }
+
+        var memory = e.Snapshot.Memory.UtilisationPercent;
+        if (settings.RamEnabled && _ramGate.Update(memory, settings.RamLoadThreshold))
+        {
+            Raise("Memory almost full", $"{memory:F0}% of memory is in use (threshold {settings.RamLoadThreshold:F0}%).");
         }
 
         if (!settings.Enabled)
@@ -75,7 +102,11 @@ public sealed class TemperatureAlertService : IDisposable
         ShowAlert(title, message);
     }
 
-    /// <summary>Shows a Windows toast. Public static so Settings' "Send test notification" can
+    /// <summary>Shows a pop-up from the tray icon. Set by the main window, which owns the icon.</summary>
+    public static Action<string, string>? TrayPopup { get; set; }
+
+    /// <summary>Shows a Windows toast, or a tray pop-up when Windows won't take the toast (0.9.12 could
+    /// not register for toasts at all, so alerts were only visible in the app). Public static so Settings' "Send test notification" can
     /// exercise the exact same pipeline a real temperature trip uses. <paramref name="page"/> is
     /// the deep-link key the App's <c>NotificationInvoked</c> handler navigates to on click
     /// ("dashboard" for real temperature trips, "settings" for the test button). A click on a
@@ -90,14 +121,19 @@ public sealed class TemperatureAlertService : IDisposable
                 .AddArgument("page", page)
                 .BuildNotification();
             AppNotificationManager.Default.Show(notification);
-            return notification.Id != 0; // 0 means Windows didn't accept it
+            if (notification.Id != 0) // 0 means Windows didn't accept it
+            {
+                return true;
+            }
         }
         catch
         {
             // A failed toast (e.g. notifications disabled in Windows Settings) must never take
             // down the hardware-monitoring loop this is riding on.
-            return false;
         }
+
+        TrayPopup?.Invoke(title, message);
+        return TrayPopup is not null;
     }
 
     public void Dispose() => _hardwareMonitor.SnapshotUpdated -= OnSnapshotUpdated;

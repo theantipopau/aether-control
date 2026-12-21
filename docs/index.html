@@ -440,7 +440,7 @@
       <span class="badge">Windows 10 / 11</span>
       <span class="badge">.NET 10.0</span>
       <span class="badge">WinUI 3</span>
-      <span class="badge">v0.9.6</span>
+      <span class="badge">v0.9.13</span>
       <span class="badge accent">Active development</span>
     </div>
     <div class="cta-row">
@@ -598,7 +598,7 @@
       </div>
       <div class="card reveal">
         <h4><span class="dot"></span>RGB Control</h4>
-        <p>Corsair keyboards and mice controlled directly over USB — no iCUE, no OpenRGB, nothing to install. Everything else routes through OpenRGB's SDK server if it's running. Peripheral detection works independently and needs zero vendor software either.</p>
+        <p>ASUS Aura headers and supported Corsair keyboards and mice controlled directly over USB — no Armoury Crate, no iCUE, no OpenRGB, nothing to install. Everything else routes through OpenRGB's SDK server if it's running. Peripheral detection works independently and needs zero vendor software either.</p>
       </div>
       <div class="card reveal">
         <h4><span class="dot"></span>Device Utilities &amp; Firmware</h4>
@@ -611,10 +611,6 @@
       <div class="card reveal">
         <h4><span class="dot"></span>Diagnostics &amp; support bundle</h4>
         <p>A capability report (app and library versions, OS, elevation state, detected hardware, live sensor counts) plus one-click export of a support zip — report, latest snapshot and recent logs — so a bug report carries its own evidence.</p>
-      </div>
-      <div class="card reveal">
-        <h4><span class="dot"></span>Plugin framework</h4>
-        <p><code>IAetherPlugin</code> plus optional capability interfaces (<code>IDashboardWidgetProvider</code>, <code>ITrayMetricProvider</code>, <code>IOptimisationTaskProvider</code>). Each plugin loads into its own collectible <code>AssemblyLoadContext</code> — add or remove one without restarting the app.</p>
       </div>
     </div>
   </div>
@@ -658,11 +654,9 @@
         <thead><tr><th>Project</th><th>TFM</th><th>Purpose</th></tr></thead>
         <tbody>
           <tr><td><code>AetherControl.Core</code></td><td class="tfm">net10.0</td><td>Models, enums, service interfaces, events — no dependencies</td></tr>
-          <tr><td><code>AetherControl.Plugins.Abstractions</code></td><td class="tfm">net10.0</td><td><code>IAetherPlugin</code> and capability interfaces third-party modules implement</td></tr>
           <tr><td><code>AetherControl.Data</code></td><td class="tfm">net10.0</td><td>SQLite schema, migrations, repositories (settings, history, layouts)</td></tr>
-          <tr><td><code>AetherControl.Services</code></td><td class="tfm">net10.0-windows</td><td>Hardware monitoring, optimisation, RGB (Corsair direct HID + OpenRGB), firmware/driver detection, plugin loading</td></tr>
+          <tr><td><code>AetherControl.Services</code></td><td class="tfm">net10.0-windows</td><td>Hardware monitoring, optimisation, RGB (Corsair direct HID + OpenRGB), firmware/driver detection</td></tr>
           <tr><td><code>AetherControl.App</code></td><td class="tfm">net10.0-windows10.0.19041.0</td><td>WinUI 3 shell — overview, portrait mode, tray, all feature pages</td></tr>
-          <tr><td><code>AetherControl.Plugins.Sample</code></td><td class="tfm">net10.0</td><td>Reference plugin (system uptime widget)</td></tr>
           <tr><td><code>tests/AetherControl.Tests</code></td><td class="tfm">net10.0-windows</td><td>xUnit tests against the Data/Services layer (run in CI on every push)</td></tr>
         </tbody>
       </table>
@@ -697,12 +691,11 @@
           <li>Full hardware monitoring with radial gauges, sparklines, tone-based severity</li>
           <li>Portrait Mode — a real, complete port, not a stub</li>
           <li>Performance: memory, storage, startup, fan control (read <em>and</em> write), game profiles</li>
-          <li>RGB Control: direct-HID Corsair + OpenRGB, merged behind one interface</li>
+          <li>RGB Control: direct USB control for ASUS Aura and supported Corsair devices + OpenRGB, merged behind one interface</li>
           <li>Peripheral detection by USB vendor ID, zero vendor software required</li>
           <li>Temperature alerts, tray live metrics, swappable accent theming</li>
           <li>Diagnostics page + one-click support bundle; About panel with check-only update check</li>
           <li>History recording (60s cadence + retention), file logging, silent-elevation autostart</li>
-          <li>Plugin framework with a working sample plugin</li>
           <li>Self-healing Super I/O reads — poisoned sensor values detected, withheld and recovered</li>
         </ul>
       </div>

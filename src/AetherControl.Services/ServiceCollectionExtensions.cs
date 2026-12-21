@@ -2,7 +2,6 @@ using AetherControl.Core.Interfaces;
 using AetherControl.Core.Timing;
 using AetherControl.Data;
 using AetherControl.Data.Repositories;
-using AetherControl.Plugins.Abstractions;
 using AetherControl.Services.Devices;
 using AetherControl.Services.Firmware;
 using AetherControl.Services.Hardware;
@@ -10,7 +9,6 @@ using AetherControl.Services.History;
 using AetherControl.Services.Metrics;
 using AetherControl.Services.Network;
 using AetherControl.Services.Optimisation;
-using AetherControl.Services.Plugins;
 using AetherControl.Services.Processes;
 using AetherControl.Services.Rgb;
 using AetherControl.Services.Settings;
@@ -81,7 +79,6 @@ public static class ServiceCollectionExtensions
         services.AddSingleton<ProcessRankerService>();
         services.AddSingleton<IFpsSource, RtssFpsSource>();
         services.AddSingleton<RtssOverlayService>();
-        services.AddSingleton<IPluginManager, PluginManager>();
 
         return services;
     }

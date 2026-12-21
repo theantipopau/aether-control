@@ -238,6 +238,9 @@ public partial class App : Application
         _temperatureAlertService?.Dispose();
         _historyRecorderService?.Dispose();
         Services.GetRequiredService<IGameProfileService>().Dispose();
+        // After the game profiles, which may still be putting the saved lighting back. Bounded: a
+        // device that has gone quiet must not hold the window open.
+        Task.Run(() => Services.GetRequiredService<IRgbService>().ReleaseAsync()).Wait(TimeSpan.FromSeconds(3));
         // Clears our RTSS slot, so the overlay doesn't keep showing frozen board readings after exit.
         Services.GetRequiredService<AetherControl.Services.Processes.RtssOverlayService>().Dispose();
         // Releases the loopback port before the process exits.

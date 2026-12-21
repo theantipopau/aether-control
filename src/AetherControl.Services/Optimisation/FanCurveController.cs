@@ -2,6 +2,7 @@ using AetherControl.Core.Events;
 using AetherControl.Core.Fans;
 using AetherControl.Core.Interfaces;
 using AetherControl.Core.Models;
+using AetherControl.Services.Hardware;
 using Microsoft.Extensions.Logging;
 
 namespace AetherControl.Services.Optimisation;
@@ -39,6 +40,7 @@ public sealed class FanCurveController : IDisposable
     private readonly ILogger<FanCurveController> _logger;
     private readonly FanCurveSettingsStore _settings;
     private readonly TimeProvider _clock;
+    private readonly FanLabelStore? _labels;
     private readonly object _stateLock = new();
     private FanCurve? _activeCurve;
     private FanCurveSource _activeSource = FanCurveSource.Cpu;
@@ -46,6 +48,7 @@ public sealed class FanCurveController : IDisposable
     // currently reads. Seeding with the live percent left a channel on BIOS control whenever the
     // BIOS happened to be within the 5-point gate, and the BIOS then moved it freely.
     private readonly Dictionary<string, int?> _lastApplied = new(StringComparer.Ordinal);
+    private readonly Dictionary<string, string> _channelNames = new(StringComparer.Ordinal);
     private DateTimeOffset? _readingLostSince;
     private bool _failsafe;
     private DateTimeOffset _lastChannelRefresh = DateTimeOffset.MinValue;
@@ -56,13 +59,15 @@ public sealed class FanCurveController : IDisposable
         IHardwareMonitorService hardwareMonitor,
         ILogger<FanCurveController> logger,
         FanCurveSettingsStore settings,
-        TimeProvider? clock = null)
+        TimeProvider? clock = null,
+        FanLabelStore? labels = null)
     {
         _fanControl = fanControl;
         _hardwareMonitor = hardwareMonitor;
         _logger = logger;
         _settings = settings;
         _clock = clock ?? TimeProvider.System;
+        _labels = labels;
         _hardwareMonitor.SnapshotUpdated += OnSnapshotUpdated;
     }
 
@@ -130,6 +135,17 @@ public sealed class FanCurveController : IDisposable
         _logger.LogInformation("Fan curve started: {CurveName} from {Source}", curve.Name, source);
     }
 
+    /// <summary>Picks up a changed per-header choice on the next snapshot. A header moved to the BIOS
+    /// is handed back by the refresh that follows.</summary>
+    public void ReloadChannelChoices()
+    {
+        lock (_stateLock)
+        {
+            _lastApplied.Clear();
+            _lastChannelRefresh = DateTimeOffset.MinValue;
+        }
+    }
+
     /// <summary>Stops driving and hands every channel back to automatic/BIOS control. This is the
     /// user's choice, so the curve isn't resumed at the next launch; <see cref="Dispose"/> keeps it.</summary>
     public void Stop()
@@ -185,7 +201,6 @@ public sealed class FanCurveController : IDisposable
             return;
         }
 
-        var target = curve.Evaluate(temperatureC);
         lock (_stateLock)
         {
             if (_disposed || !ReferenceEquals(_activeCurve, curve))
@@ -202,13 +217,19 @@ public sealed class FanCurveController : IDisposable
 
             if (_clock.GetUtcNow() - _lastChannelRefresh >= ChannelRefreshInterval)
             {
-                RefreshChannelsLocked();
+                RefreshChannelsLocked(curve);
             }
 
             foreach (var channelId in _lastApplied.Keys.ToList())
             {
+                if (_settings.CurveFor(channelId, _channelNames[channelId], curve) is not { } channelCurve)
+                {
+                    continue; // just moved to the BIOS; the next refresh hands it back
+                }
+
+                var target = channelCurve.Evaluate(temperatureC);
                 if (_lastApplied[channelId] is { } last
-                    && !FanCurveApplication.ShouldApply(target, last, curve.Points.Min(p => p.Percent), curve.Points.Max(p => p.Percent)))
+                    && !FanCurveApplication.ShouldApply(target, last, channelCurve.Points.Min(p => p.Percent), channelCurve.Points.Max(p => p.Percent)))
                 {
                     continue;
                 }
@@ -267,14 +288,27 @@ public sealed class FanCurveController : IDisposable
     // ones (a removed header must not keep a stale target that a future same-named channel would
     // inherit). A channel that is no longer under software control goes back to "not ours yet", so
     // it is taken again: reopening a poisoned Super I/O session recreates every control on BIOS.
-    private void RefreshChannelsLocked()
+    private void RefreshChannelsLocked(FanCurve curve)
     {
         try
         {
             var seen = new HashSet<string>(StringComparer.Ordinal);
             foreach (var channel in _fanControl.GetChannels())
             {
+                // The board calls every header "Fan #n", so "pump" can only come from the user's own label.
+                var name = _labels?.GetLabel(channel.Id, channel.Name) ?? channel.Name;
+                if (_settings.CurveFor(channel.Id, name, curve) is null)
+                {
+                    if (channel.IsSoftwareControlled)
+                    {
+                        _fanControl.ResetToAutomatic(channel.Id);
+                    }
+
+                    continue; // not in "seen", so any old target for it is dropped below
+                }
+
                 seen.Add(channel.Id);
+                _channelNames[channel.Id] = name;
                 if (!channel.IsSoftwareControlled || !_lastApplied.ContainsKey(channel.Id))
                 {
                     _lastApplied[channel.Id] = null;

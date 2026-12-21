@@ -41,6 +41,10 @@ parts as the platform allows.
 
 ![Performance — Optimisation Centre with gaming profile, fan control and quick tasks](docs/screenshots/performance.png)
 
+**Lighting** — direct USB control, with a warning when iCUE is in the way:
+
+![Lighting — brightness, all-devices card and detected hardware](docs/screenshots/lighting.png)
+
 **Settings** — appearance, polling, startup, alerts, tray, logging and data:
 
 ![Settings — appearance, performance, startup and tray, alerts, tray icon, logging and data options](docs/screenshots/settings.png)
@@ -100,17 +104,24 @@ buttons never clip at the smallest preset.
   case fans can ramp with the graphics card during games. The running curve
   resumes at the next start, can be switched from the tray or Ctrl+K, and hands
   the fans back to the BIOS if its temperature reading is missing for 30 seconds.
+  Each header can follow that curve, a curve of its own, or stay with the BIOS;
+  a header you name as a pump stays with the BIOS until you choose.
   Warns you if vendor fan software is fighting for the same ports instead of
   failing silently.
 - **Gaming Profile** — Game Mode + High Performance power plan. Turning it off
   restores the plan and Game Mode setting you had before.
 - **Game Profiles** — track a game's executable; Gaming Profile applies the
-  moment it launches and reverts once every tracked game has closed.
+  moment it launches and reverts once every tracked game has closed. A game can
+  also switch your lighting to one colour while it runs.
 
 ### RGB Control
-Corsair keyboards and mice and the ASUS Aura motherboard controller are driven
+The ASUS Aura motherboard controller and supported Corsair devices are driven
 **directly over USB** — no iCUE, no Armoury Crate, no OpenRGB, nothing to
-install. (Aura colour changes are not yet confirmed on real hardware.)
+install. Corsair support covers the K55 RGB PRO, Dark Core RGB PRO and PRO SE,
+plus some older models that have not been tested. Aether has to keep running to
+hold a Corsair colour, and iCUE overrides it, so close iCUE first (the page warns
+you). On the test PC the K55 accepts colours; what the lights show has not been
+confirmed yet, for Corsair or Aura.
 Everything else routes through OpenRGB's SDK server if it's running. An **All
 devices** card sends one colour or effect to everything, one brightness slider
 covers every device, and an opt-in switch re-sends your last lighting when the
@@ -129,8 +140,8 @@ the local Windows Update agent. Aether Control never installs anything: you
 review and install through Windows.
 
 ### Alerts & Tray
-Windows toast notifications when CPU/GPU temperature crosses a threshold you
-set, with hysteresis so it doesn't spam you sitting right at the line, and when
+Windows notifications when a CPU, GPU or drive temperature, or the memory load,
+crosses a threshold you set, with hysteresis so it doesn't spam you sitting right at the line, and when
 a case fan that was spinning stops. Every
 fired alert is also recorded in a session alert log — the Overview hero shows
 the latest one (age-gated, so a spike an hour ago can't read as a current
@@ -141,7 +152,8 @@ menu switches fan curves.
 
 ### History
 Last 24 hours, 7 days and 30 days of 15 metrics, charted in hourly or daily
-points with value and time labels. **Export CSV** saves every recorded sample in
+points with value and time labels. A second metric can share the chart, with its
+own scale on the right. **Export CSV** saves every recorded sample in
 the range. Samples are recorded on a 60-second cadence with configurable
 retention. Missing sensors are skipped, not stored as zero, so a gap never
 looks like a real reading — the chart breaks its line at the gap.
@@ -170,22 +182,14 @@ Grafana, Home Assistant or a small script can use the data without another
 sensor program. It is off by default and bound to 127.0.0.1 only, so nothing
 is exposed to the network.
 
-### Plugin framework (scaffold)
-`IAetherPlugin` plus optional capability interfaces
-(`IDashboardWidgetProvider`, `ITrayMetricProvider`, `IOptimisationTaskProvider`).
-The loader and a sample project exist, but startup does not call the loader
-yet — treat this as groundwork, not a working extension point.
-
 ## What's here
 
 | Project | TFM | Purpose |
 |---|---|---|
 | `AetherControl.Core` | net10.0 | Models, enums, service interfaces, events — no dependencies |
-| `AetherControl.Plugins.Abstractions` | net10.0 | `IAetherPlugin` and capability interfaces third-party modules implement |
 | `AetherControl.Data` | net10.0 | SQLite schema, migrations, repositories (settings, history, layouts) |
-| `AetherControl.Services` | net10.0-windows | Hardware monitoring (LibreHardwareMonitor), optimisation, RGB (Corsair direct HID + OpenRGB), firmware/driver detection, plugin loading |
+| `AetherControl.Services` | net10.0-windows | Hardware monitoring (LibreHardwareMonitor), optimisation, RGB (Corsair direct HID + OpenRGB), firmware/driver detection |
 | `AetherControl.App` | net10.0-windows10.0.19041.0 | WinUI 3 shell — dashboard, portrait mode, tray, all feature pages |
-| `AetherControl.Plugins.Sample` | net10.0 | Reference plugin (system uptime widget) |
 | `tests/AetherControl.Tests` | net10.0-windows | xUnit tests against the Data/Services layer |
 
 ## Installing
@@ -203,9 +207,7 @@ not code-signed yet, so Windows Smart App Control may block them.
 ```bash
 dotnet build src/AetherControl.Core
 dotnet build src/AetherControl.Data
-dotnet build src/AetherControl.Plugins.Abstractions
 dotnet build src/AetherControl.Services
-dotnet build src/AetherControl.Plugins.Sample
 dotnet test  tests/AetherControl.Tests
 ```
 
@@ -257,7 +259,7 @@ which builds the installer and portable zip into a draft GitHub release.
 
 ## Design principles that shaped real decisions
 
-- **No extra software required, wherever avoidable.** Corsair RGB is
+- **No extra software required, wherever avoidable.** Supported Corsair RGB is
   controlled directly over USB HID — the same wire-level access OpenRGB
   itself uses, just without needing OpenRGB installed. FPS reads RTSS's
   shared memory segment directly rather than requiring a plugin.
@@ -347,11 +349,12 @@ guessed at. Highlights of where things stand:
 - Optimisation Centre: memory optimisation, Storage Cleaner, Startup
   Manager, Fan Control (read *and* write, custom curves), Gaming Profile, Game
   Profiles
-- RGB Control: direct-HID Corsair and ASUS Aura control (no extra software) +
-  OpenRGB for everything else, merged behind one interface
+- RGB Control: direct USB control for supported Corsair devices and ASUS Aura
+  (no extra software) + OpenRGB for everything else, merged behind one interface;
+  a colour per game
 - Peripheral detection by USB vendor ID, zero vendor software required
-- Temperature and fan-stop alerts (Windows toast, configurable thresholds,
-  hysteresis)
+- CPU, GPU, drive, memory and fan-stop alerts (Windows notification with a tray
+  pop-up as backup, configurable thresholds, hysteresis)
 - Tray icon live metrics on hover
 - Accent colour theming (gauges, cards, chrome all follow the chosen accent —
   seven accents including Rose and Teal)
@@ -362,7 +365,6 @@ guessed at. Highlights of where things stand:
   were read by nothing
 - Self-healing Super I/O reads: poisoned sensor values are detected,
   withheld from the UI, and the session reopened until reads are clean
-- Plugin framework with a working sample plugin
 - Responsive layout programme (Phases 42–46): card rows that flow and fill at
   any window width, window-scaled type, landscape width caps on every page,
   and a shared design-token colour/type pass
@@ -386,13 +388,10 @@ guessed at. Highlights of where things stand:
 - HP-style BIOS auto-checking — the reference implementation is HP-laptop
   specific and, by its own admission, mostly just links to a support page
   rather than doing a real version check
-- Per-game RGB colour/lighting profiles — a real possibility now that
-  direct RGB control exists, just not wired up yet
 
 **In progress / next**
-- Premium UI/UX programme (ROADMAP Phase 39): area consolidation,
-  unified versioned profiles with preview/revert, first-run onboarding,
-  then an accessibility + packaging + screenshots pass
+- Checks on real hardware before 1.0.0 (the list is at the top of ROADMAP.md)
+- Unified profiles with preview and revert
 - Bundled OpenRGB management for non-Corsair RGB devices (removing the
   "start OpenRGB yourself" step entirely)
 - Logitech/Razer direct control, same approach as Corsair

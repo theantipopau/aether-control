@@ -1,7 +1,7 @@
 # Aether Control — working notes for Claude
 
 WinUI 3 / .NET 10 hardware monitor + control app (LibreHardwareMonitorLib). Runs **elevated**.
-Projects: `src/AetherControl.{App,Core,Data,Services,Plugins.*}`, tests in `tests/AetherControl.Tests`.
+Projects: `src/AetherControl.{App,Core,Data,Services}`, tests in `tests/AetherControl.Tests`.
 Phase history and open items live in `ROADMAP.md` — add a phase entry for significant work.
 
 ## Build & test

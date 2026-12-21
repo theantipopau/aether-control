@@ -8,9 +8,11 @@
        came from pinning BELOW it, never above). -->
   <ItemGroup>
     <!-- Platform -->
-    <PackageVersion Include="Microsoft.WindowsAppSDK" Version="2.5.1" />
+    <PackageVersion Include="Microsoft.WindowsAppSDK" Version="2.7.2" />
+    <!-- 2.7.2: self-contained apps on 2.5.1 fail to register for notifications (missing
+         Microsoft.WindowsAppRuntime.Insights.Resource.dll, WindowsAppSDK#6774; fixed in 2.6.4). -->
     <!-- Must clear the 2.5.1 floor (≥10.0.26100.4654); the old 10.0.26100.1742 pin did not. -->
-    <PackageVersion Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.2705" />
+    <PackageVersion Include="Microsoft.Windows.SDK.BuildTools" Version="10.0.28000.3231" />
 
     <!-- UI / hosting -->
     <PackageVersion Include="CommunityToolkit.Mvvm" Version="8.4.2" />

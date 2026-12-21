@@ -145,6 +145,10 @@
                         <ToggleSwitch Header="Notify when CPU/GPU temperature crosses a threshold" IsOn="{x:Bind ViewModel.TemperatureAlertsEnabled, Mode=TwoWay}" />
                         <NumberBox Header="CPU temperature threshold (°C)" Value="{x:Bind ViewModel.CpuTemperatureAlertThreshold, Mode=TwoWay}" SpinButtonPlacementMode="Inline" Minimum="40" Maximum="110" />
                         <NumberBox Header="GPU temperature threshold (°C)" Value="{x:Bind ViewModel.GpuTemperatureAlertThreshold, Mode=TwoWay}" SpinButtonPlacementMode="Inline" Minimum="40" Maximum="110" />
+                        <ToggleSwitch Header="Notify when a drive runs hot" IsOn="{x:Bind ViewModel.DriveAlertsEnabled, Mode=TwoWay}" />
+                        <NumberBox Header="Drive temperature threshold (°C)" Value="{x:Bind ViewModel.DriveTemperatureAlertThreshold, Mode=TwoWay}" SpinButtonPlacementMode="Inline" Minimum="40" Maximum="100" />
+                        <ToggleSwitch Header="Notify when memory is almost full" IsOn="{x:Bind ViewModel.RamAlertsEnabled, Mode=TwoWay}" />
+                        <NumberBox Header="Memory load threshold (%)" Value="{x:Bind ViewModel.RamLoadAlertThreshold, Mode=TwoWay}" SpinButtonPlacementMode="Inline" Minimum="50" Maximum="100" />
                         <ToggleSwitch Header="Notify when a case fan stops spinning" IsOn="{x:Bind ViewModel.FanStopAlertsEnabled, Mode=TwoWay}" />
                         <TextBlock Text="Watches fans that have spun since Aether Control started. Switch it off if your BIOS stops fans on purpose when the PC is cool."
                                    Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" />

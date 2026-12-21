@@ -29,7 +29,8 @@ public sealed class FanCurveControllerTests : IDisposable
 
 
         public void SetPercent(string channelId, int percent) => Writes.Add((channelId, percent));
-        public void ResetToAutomatic(string channelId) { }
+        public List<string> Resets { get; } = [];
+        public void ResetToAutomatic(string channelId) => Resets.Add(channelId);
         public void ResetAllToAutomatic() => ResetAllCount++;
     }
 
@@ -93,6 +94,44 @@ public sealed class FanCurveControllerTests : IDisposable
 
     private void AddChannel(string id = "ch1", double currentPercent = 20) =>
         _fans.Channels.Add(new FanControlChannel { Id = id, Name = "Fan", CurrentPercent = currentPercent });
+
+    [Fact]
+    public void EachHeader_FollowsItsOwnChoice_AndAPumpIsLeftToTheBios()
+    {
+        AddChannel("case");
+        AddChannel("quiet");
+        AddChannel("bios");
+        _fans.Channels.Add(new FanControlChannel { Id = "pump", Name = "AIO Pump" });
+        var settings = new FanCurveSettingsStore(_settingsPath);
+        settings.SaveChannelChoice("quiet", "Silent");
+        settings.SaveChannelChoice("bios", FanCurveSettingsStore.LeaveOnBios);
+        var controller = Create(); // reads the choices back from the file
+        controller.Start(TestCurve());
+
+        _monitor.Publish(60);
+
+        var silent = settings.Curves.Single(c => c.Name == "Silent").Evaluate(60);
+        Assert.NotEqual(60, silent);
+        Assert.Equal([("case", 60), ("quiet", silent)], _fans.Writes.OrderBy(w => w.Id).ToArray());
+    }
+
+    [Fact]
+    public void HeaderMovedToTheBiosWhileACurveRuns_IsHandedBack()
+    {
+        AddChannel();
+        var settings = new FanCurveSettingsStore(_settingsPath);
+        using var controller = new FanCurveController(_fans, _monitor, NullLogger<FanCurveController>.Instance, settings, _clock);
+        controller.Start(TestCurve());
+        _monitor.Publish(60);
+        _fans.Channels[0].IsSoftwareControlled = true;
+
+        settings.SaveChannelChoice("ch1", FanCurveSettingsStore.LeaveOnBios);
+        controller.ReloadChannelChoices();
+        _monitor.Publish(80);
+
+        Assert.Equal(["ch1"], _fans.Resets);
+        Assert.Single(_fans.Writes); // the 60 from before, nothing since
+    }
 
     [Fact]
     public void HotSnapshot_WritesInterpolatedTarget()

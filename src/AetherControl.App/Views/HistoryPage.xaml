@@ -21,20 +21,23 @@
             <!-- Pickers on one row, summary below. The grid is capped so the controls do not
                  stretch across a wide window, and its star columns shrink on a narrow one. -->
             <StackPanel Spacing="8">
-                <Grid ColumnDefinitions="*,*,Auto,Auto" ColumnSpacing="12" MaxWidth="600" HorizontalAlignment="Left">
+                <Grid ColumnDefinitions="*,*,*,Auto,Auto" ColumnSpacing="12" MaxWidth="780" HorizontalAlignment="Left">
                     <ComboBox Header="Metric" ItemsSource="{x:Bind ViewModel.AvailableMetrics}" DisplayMemberPath="Name" SelectedIndex="{x:Bind ViewModel.SelectedMetricIndex, Mode=TwoWay}" HorizontalAlignment="Stretch" />
-                    <ComboBox Grid.Column="1" Header="Range" ItemsSource="{x:Bind ViewModel.AvailableResolutions}" SelectedItem="{x:Bind ViewModel.SelectedResolution, Mode=TwoWay}" HorizontalAlignment="Stretch">
+                    <ComboBox Grid.Column="1" Header="Compare with" ItemsSource="{x:Bind ViewModel.CompareOptions}" SelectedIndex="{x:Bind ViewModel.CompareMetricIndex, Mode=TwoWay}" HorizontalAlignment="Stretch" />
+                    <ComboBox Grid.Column="2" Header="Range" ItemsSource="{x:Bind ViewModel.AvailableResolutions}" SelectedItem="{x:Bind ViewModel.SelectedResolution, Mode=TwoWay}" HorizontalAlignment="Stretch">
                         <ComboBox.ItemTemplate>
                             <DataTemplate>
                                 <TextBlock Text="{Binding Converter={StaticResource HistoryRangeLabelConverter}}" />
                             </DataTemplate>
                         </ComboBox.ItemTemplate>
                     </ComboBox>
-                    <Button Grid.Column="2" Content="Refresh" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind ViewModel.LoadCommand}" VerticalAlignment="Bottom" />
-                    <Button Grid.Column="3" Content="Export CSV" Command="{x:Bind ViewModel.ExportCsvCommand}" VerticalAlignment="Bottom"
-                            ToolTipService.ToolTip="Saves every recorded sample in this range to Documents\Aether Control" />
+                    <Button Grid.Column="3" Content="Refresh" Style="{StaticResource AccentButtonStyle}" Command="{x:Bind ViewModel.LoadCommand}" VerticalAlignment="Bottom" />
+                    <Button Grid.Column="4" Content="Export CSV" Command="{x:Bind ViewModel.ExportCsvCommand}" VerticalAlignment="Bottom"
+                            ToolTipService.ToolTip="Saves every recorded sample of the first metric in this range to Documents\Aether Control" />
                 </Grid>
                 <TextBlock Text="{x:Bind ViewModel.Summary, Mode=OneWay}" Style="{StaticResource SecondaryTextStyle}" TextWrapping="Wrap" />
+                <TextBlock Text="{x:Bind ViewModel.CompareSummary, Mode=OneWay}" Style="{StaticResource SecondaryTextStyle}" TextWrapping="Wrap"
+                           Visibility="{x:Bind ViewModel.CompareSummary, Mode=OneWay, Converter={StaticResource StringToVisibilityConverter}}" />
                 <TextBlock Text="{x:Bind ViewModel.ExportMessage, Mode=OneWay}" Style="{StaticResource SecondaryTextStyle}" TextWrapping="Wrap"
                            IsTextSelectionEnabled="True" AutomationProperties.LiveSetting="Polite"
                            Visibility="{x:Bind ViewModel.ExportMessage, Mode=OneWay, Converter={StaticResource StringToVisibilityConverter}}" />
@@ -42,11 +45,16 @@
 
             <Grid>
                 <Border Style="{StaticResource CardBorderStyle}" Height="380">
-                    <Grid ColumnDefinitions="Auto,*" RowDefinitions="*,Auto" ColumnSpacing="12" RowSpacing="8">
+                    <Grid ColumnDefinitions="Auto,*,Auto" RowDefinitions="*,Auto" ColumnSpacing="12" RowSpacing="8">
                     <Grid RowDefinitions="Auto,*,Auto">
                         <TextBlock Text="{x:Bind ViewModel.AxisTop, Mode=OneWay}" Style="{StaticResource CaptionTextStyle}" HorizontalAlignment="Right" />
                         <TextBlock Grid.Row="1" Text="{x:Bind ViewModel.AxisMiddle, Mode=OneWay}" Style="{StaticResource CaptionTextStyle}" HorizontalAlignment="Right" VerticalAlignment="Center" />
                         <TextBlock Grid.Row="2" Text="{x:Bind ViewModel.AxisBottom, Mode=OneWay}" Style="{StaticResource CaptionTextStyle}" HorizontalAlignment="Right" />
+                    </Grid>
+                    <Grid Grid.Column="2" RowDefinitions="Auto,*,Auto">
+                        <TextBlock Text="{x:Bind ViewModel.CompareTop, Mode=OneWay}" Style="{StaticResource CaptionTextStyle}" />
+                        <TextBlock Grid.Row="1" Text="{x:Bind ViewModel.CompareMiddle, Mode=OneWay}" Style="{StaticResource CaptionTextStyle}" VerticalAlignment="Center" />
+                        <TextBlock Grid.Row="2" Text="{x:Bind ViewModel.CompareBottom, Mode=OneWay}" Style="{StaticResource CaptionTextStyle}" />
                     </Grid>
                     <Grid Grid.Row="1" Grid.Column="1" ColumnDefinitions="*,*,*">
                         <TextBlock Text="{x:Bind ViewModel.AxisStart, Mode=OneWay}" Style="{StaticResource CaptionTextStyle}" />
@@ -70,6 +78,13 @@
                             StrokeLineJoin="Round"
                             StrokeStartLineCap="Round"
                             StrokeEndLineCap="Round" />
+                        <!-- Dashed as well as a different colour, so the two lines differ without colour. -->
+                        <Path
+                            x:Name="CompareLine"
+                            Stroke="{StaticResource TextPrimaryBrush}"
+                            StrokeThickness="2"
+                            StrokeDashArray="4,3"
+                            StrokeLineJoin="Round" />
                     </Canvas>
                     </Grid>
                 </Border>

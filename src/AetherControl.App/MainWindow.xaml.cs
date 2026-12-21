@@ -84,6 +84,15 @@ public sealed partial class MainWindow : Window
 
         Closed += OnWindowClosed;
 
+        // Alerts are raised on the poll thread; the icon belongs to this one.
+        Services.TemperatureAlertService.TrayPopup = (title, message) => DispatcherQueue.TryEnqueue(() =>
+        {
+            if (!_isClosing)
+            {
+                TrayIcon.ShowNotification(title, message);
+            }
+        });
+
         _ = InitializeTrayPreferencesAsync();
         _ = CheckForUpdatesAtStartupAsync();
 

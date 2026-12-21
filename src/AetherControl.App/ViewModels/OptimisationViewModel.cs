@@ -43,7 +43,7 @@ public sealed partial class OptimisationViewModel : ObservableObject, IDisposabl
     [ObservableProperty] private int selectedCurveSourceIndex;
     [ObservableProperty] private double curveTemperatureC;
     [ObservableProperty] private int curveTargetPercent;
-    [ObservableProperty] private string curveStatusMessage = "Pick a preset and a temperature source, then press Apply — the curve drives every channel until stopped.";
+    [ObservableProperty] private string curveStatusMessage = "Pick a preset and a temperature source, then press Apply. Each fan below follows it unless you choose something else for that fan.";
     [ObservableProperty] private IReadOnlyList<CleanupLocationEntry> cleanupLocations = [];
     [ObservableProperty] private bool isScanningCleanup;
     [ObservableProperty] private bool isCleaning;
@@ -257,6 +257,8 @@ public sealed partial class OptimisationViewModel : ObservableObject, IDisposabl
         foreach (var channel in channels)
         {
             channel.Name = _fanLabelStore.GetLabel(channel.Id, channel.Name);
+            channel.CurveOptions = _fanCurveSettings.ChannelOptions;
+            channel.CurveChoice = _fanCurveSettings.ChannelChoice(channel.Id, channel.Name);
         }
 
         FanChannels = channels;
@@ -265,8 +267,21 @@ public sealed partial class OptimisationViewModel : ObservableObject, IDisposabl
     public void RenameFanChannel(string channelId, string newLabel)
     {
         _fanLabelStore.SetLabel(channelId, newLabel);
+        _fanCurveController.ReloadChannelChoices(); // naming a header "pump" moves it to the BIOS
         RefreshFanChannels();
     }
+
+    /// <summary>What one header does while a curve runs. Applies on the next reading.</summary>
+    public void SetFanCurveChoice(FanControlChannel channel, string choice)
+    {
+        channel.CurveChoice = choice;
+        _fanCurveSettings.SaveChannelChoice(channel.Id, choice);
+        _fanCurveController.ReloadChannelChoices();
+        CurveStatusMessage = $"{channel.Name} while a curve runs: {choice}.";
+    }
+
+    public Task SetGameLightingAsync(GameProfile profile, string lighting) =>
+        _gameProfileService.SetLightingAsync(profile.Id, lighting);
 
     /// <summary>Called directly from the page's Slider.ValueChanged — a per-drag RelayCommand with
     /// two parameters isn't idiomatic MVVM Toolkit, and this is simple enough not to need one.

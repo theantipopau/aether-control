@@ -188,6 +188,23 @@ public sealed partial class OptimisationPage : Page
         }
     }
 
+    // SelectionChanged is also raised when the binding first fills the box; only a real change counts.
+    private void OnFanCurveChoiceChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (sender is ComboBox { DataContext: FanControlChannel channel, SelectedItem: string choice } && choice != channel.CurveChoice)
+        {
+            ViewModel.SetFanCurveChoice(channel, choice);
+        }
+    }
+
+    private async void OnGameLightingChanged(object sender, SelectionChangedEventArgs e)
+    {
+        if (sender is ComboBox { DataContext: GameProfile profile, SelectedItem: string lighting } && lighting != profile.Lighting)
+        {
+            await ViewModel.SetGameLightingAsync(profile, lighting);
+        }
+    }
+
     private void OnStartupEntryToggled(object sender, RoutedEventArgs e)
     {
         // Also raised when the binding first sets IsOn; only a real change may flip the entry.

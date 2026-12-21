@@ -51,6 +51,10 @@ public sealed partial class SettingsViewModel : ObservableObject
         nameof(PortraitSkinIndex),
         nameof(CpuTemperatureAlertThreshold),
         nameof(GpuTemperatureAlertThreshold),
+        nameof(DriveAlertsEnabled),
+        nameof(DriveTemperatureAlertThreshold),
+        nameof(RamAlertsEnabled),
+        nameof(RamLoadAlertThreshold),
         nameof(RtssOverlayEnabled),
         nameof(CheckForUpdatesOnStartup),
         nameof(ShowPublicIp)
@@ -106,6 +110,10 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private int portraitSkinIndex;
     [ObservableProperty] private double cpuTemperatureAlertThreshold;
     [ObservableProperty] private double gpuTemperatureAlertThreshold;
+    [ObservableProperty] private bool driveAlertsEnabled;
+    [ObservableProperty] private double driveTemperatureAlertThreshold;
+    [ObservableProperty] private bool ramAlertsEnabled;
+    [ObservableProperty] private double ramLoadAlertThreshold;
     // Opt-in and off by default: the only reading that leaves this PC.
     [ObservableProperty] private bool showPublicIp;
 
@@ -164,6 +172,10 @@ public sealed partial class SettingsViewModel : ObservableObject
         FanStopAlertsEnabled = alerts.FanStopEnabled;
         CpuTemperatureAlertThreshold = alerts.CpuTemperatureThreshold;
         GpuTemperatureAlertThreshold = alerts.GpuTemperatureThreshold;
+        DriveAlertsEnabled = alerts.DriveEnabled;
+        DriveTemperatureAlertThreshold = alerts.DriveTemperatureThreshold;
+        RamAlertsEnabled = alerts.RamEnabled;
+        RamLoadAlertThreshold = alerts.RamLoadThreshold;
 
         _ = LoadTrayMetricOptionsAsync();
         _initialized = true;
@@ -371,7 +383,11 @@ public sealed partial class SettingsViewModel : ObservableObject
                 Enabled = TemperatureAlertsEnabled,
                 FanStopEnabled = FanStopAlertsEnabled,
                 CpuTemperatureThreshold = CpuTemperatureAlertThreshold,
-                GpuTemperatureThreshold = GpuTemperatureAlertThreshold
+                GpuTemperatureThreshold = GpuTemperatureAlertThreshold,
+                DriveEnabled = DriveAlertsEnabled,
+                DriveTemperatureThreshold = DriveTemperatureAlertThreshold,
+                RamEnabled = RamAlertsEnabled,
+                RamLoadThreshold = RamLoadAlertThreshold
             });
             _auraSettingsStore.Save(new ThermalAuraSettings
             {
@@ -433,7 +449,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         _alertLog.Add(now, title, message);
         StatusMessage = TemperatureAlertService.ShowAlert(title, message, page: "settings")
             ? "Test notification sent."
-            : "Windows didn't accept the notification. Alerts still show on the Overview page.";
+            : "Neither Windows nor the tray icon accepted the notification. Alerts still show on the Overview page.";
     }
 
     [RelayCommand]

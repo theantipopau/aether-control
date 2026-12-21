@@ -2,7 +2,60 @@
 
 Source of truth for progress on this build. Updated as work lands.
 
-**Jump to:** [Phases 1-9 (build history)](#phase-1--solution-skeleton) · [Phases 10-14 (forward plan)](#phase-10--flicker-root-cause-for-real) · [Phase 20 (storage/network flicker recurrence)](#phase-20--storagenetwork-flicker-recurrence) · [Phase 21 (CPU/GPU % jitter vs. Portrait Stats)](#phase-21--cpugpu--jitter-vs-portrait-stats) · [Phase 22 (PDH sampling correctness + median filtering)](#phase-22--pdh-sampling-correctness--median-filtering) · [Phase 23 (Optimisation Centre crash + the real flicker cause)](#phase-23--optimisation-centre-crash--the-real-flicker-cause) · [Phases 24-29 (comparable-app review — visual identity, GUI/UX)](#phase-24--visual-identity-icon-and-logo-now-match-the-in-app-accent) · [Phase 30 (formal storage audit — stale-not-zero + regression tests)](#phase-30--formal-storage-audit--stale-not-zero--regression-tests) · [Phase 31 (680/340 flicker — confirmed root cause)](#phase-31--680340-flicker--confirmed-root-cause) · [Phase 32 (per-device view models — the real architecture)](#phase-32--per-device-view-models--the-real-architecture) · [Phase 33 (shared metric-quality model — storage)](#phase-33--shared-metric-quality-model--storage) · [Phase 34 (single hardware owner + self-healing Super I/O reads)](#phase-34--single-hardware-owner--self-healing-super-io-reads) · [Phase 35 (ordered shutdown — tray-icon crash race)](#phase-35--ordered-shutdown--tray-icon-crash-race) · [Phase 36 (sensor-mapping accuracy, dead settings, stable LHM)](#phase-36--sensor-mapping-accuracy-dead-settings-stable-lhm) · [Phase 37 (mapper fixture tests, Diagnostics page, dotnet-CLI Appx toolchain gap)](#phase-37--mapper-fixture-tests-diagnostics-page-dotnet-cli-appx-toolchain-gap) · [Phase 40 (docs, presentation & CI pass)](#phase-40--documentation-presentation--ci-pass-2026-10-02) · [Phase 41 (portrait flexibility, fluid dashboard, live optimiser data, real update checks)](#phase-41--portrait-flexibility-fluid-dashboard-live-optimiser-data-real-update-checks) · [Phase 42 (responsive fill rows + vendor brand imagery)](#phase-42--responsive-card-rows-that-fill-vendor-brand-imagery-2026-10-02) · [Phase 43 (resource conservation — adaptive poll cadence)](#phase-43--resource-conservation-adaptive-poll-cadence-2026-10-02) · [Phase 44 (vendor badges — Diagnostics, Performance, Storage)](#phase-44--vendor-badges-on-diagnostics-performance-and-storage-cards-2026-10-03) · [Phase 45 (landscape layout pass)](#phase-45--landscape-layout-pass-the-other-pages-spread-out-2026-10-03) · [Phase 46 (flow layout, window-scaled type, colour tune)](#phase-46--flow-layout-window-scaled-type-colour-tune-2026-10-03) · [Phase 47 (alerts, portrait network, type tokens)](#phase-47--alerts-visible-portrait-network-type-tokens-2026-10-04) · [Phase 48 (portrait shrink & monitor hop, dark chrome everywhere)](#phase-48--portrait-shrink--monitor-hop-dark-chrome-everywhere-2026-10-04) · [Phase 49 (background hygiene)](#phase-49--background-hygiene-bounded-diagnostics-observed-task-failures-adapter-re-resolve-2026-10-17) · [Phase 50 (dashboard GPU processes, toast click-through)](#phase-50--dashboard-gpu-processes-toast-click-through-2026-10-17) · [Phase 51 (backend/scaling: LHM 0.9.6, prepared inserts, stranded-portrait guard)](#phase-51--backendscaling-lhm-096-prepared-inserts-stranded-portrait-guard-2026-10-17) · [Phase 52 (single-instance, toast deep-links, CI head build, fan-curve engine)](#phase-52--single-instance-toast-deep-links-ci-head-build-fan-curve-engine-2026-10-17) · [Phase 53 (premium-pass Gate 0 audit & baseline)](#phase-53--premium-pass-gate-0-audit--baseline-2026-10-18) · [Phase 54 (premium-pass Gate 1 platform modernisation)](#phase-54--premium-pass-gate-1-platform--dependency-modernisation-2026-10-18) · [Phase 55 (premium-pass Gate 2 design tokens)](#phase-55--premium-pass-gate-2-design-token-system-2026-10-18) · [Phase 56 (premium-pass Gate 3 motion system)](#phase-56--premium-pass-gate-3-motion-system-2026-10-18) · [Phase 57 (premium-pass Gate 4 Thermal Aura)](#phase-57--premium-pass-gate-4-thermal-aura-backdrop-2026-10-18) · [Phase 58 (premium-pass Gate 5 component polish)](#phase-58--premium-pass-gate-5-component-polish-2026-10-18) · [Phase 59 (Gate 6 fan curve UI)](#phase-59--gate-6-fan-curve-ui-2026-10-18) · [Phase 60 (onboarding)](#phase-60--first-run-onboarding-2026-10-18) · [Phase 61 (command palette)](#phase-61--command-palette-2026-10-18) · [Phase 62 (tray flyout)](#phase-62--tray-flyout-2026-10-18) · [Phase 63 (portrait skins)](#phase-63--portrait-skins-2026-10-18) · [Phase 64 (App-head build repair)](#phase-64--app-head-build-repair-2026-10-18) · [Phase 65 (Performance-tab measure crash)](#phase-65--performance-tab-measure-crash-2026-10-18) · [Phase 66 (FlowPanel cell cap)](#phase-66--flowpanel-cell-cap-2026-10-18) · [Phase 67 (Performance masonry)](#phase-67--performance-tab-masonry-packing-2026-10-19)
+**Jump to:** [Open items](#open-items-the-only-list-of-open-work) · [Phases 1-9 (build history)](#phase-1--solution-skeleton) · [Phases 10-14 (forward plan)](#phase-10--flicker-root-cause-for-real) · [Phase 20 (storage/network flicker recurrence)](#phase-20--storagenetwork-flicker-recurrence) · [Phase 21 (CPU/GPU % jitter vs. Portrait Stats)](#phase-21--cpugpu--jitter-vs-portrait-stats) · [Phase 22 (PDH sampling correctness + median filtering)](#phase-22--pdh-sampling-correctness--median-filtering) · [Phase 23 (Optimisation Centre crash + the real flicker cause)](#phase-23--optimisation-centre-crash--the-real-flicker-cause) · [Phases 24-29 (comparable-app review — visual identity, GUI/UX)](#phase-24--visual-identity-icon-and-logo-now-match-the-in-app-accent) · [Phase 30 (formal storage audit — stale-not-zero + regression tests)](#phase-30--formal-storage-audit--stale-not-zero--regression-tests) · [Phase 31 (680/340 flicker — confirmed root cause)](#phase-31--680340-flicker--confirmed-root-cause) · [Phase 32 (per-device view models — the real architecture)](#phase-32--per-device-view-models--the-real-architecture) · [Phase 33 (shared metric-quality model — storage)](#phase-33--shared-metric-quality-model--storage) · [Phase 34 (single hardware owner + self-healing Super I/O reads)](#phase-34--single-hardware-owner--self-healing-super-io-reads) · [Phase 35 (ordered shutdown — tray-icon crash race)](#phase-35--ordered-shutdown--tray-icon-crash-race) · [Phase 36 (sensor-mapping accuracy, dead settings, stable LHM)](#phase-36--sensor-mapping-accuracy-dead-settings-stable-lhm) · [Phase 37 (mapper fixture tests, Diagnostics page, dotnet-CLI Appx toolchain gap)](#phase-37--mapper-fixture-tests-diagnostics-page-dotnet-cli-appx-toolchain-gap) · [Phase 40 (docs, presentation & CI pass)](#phase-40--documentation-presentation--ci-pass-2026-10-02) · [Phase 41 (portrait flexibility, fluid dashboard, live optimiser data, real update checks)](#phase-41--portrait-flexibility-fluid-dashboard-live-optimiser-data-real-update-checks) · [Phase 42 (responsive fill rows + vendor brand imagery)](#phase-42--responsive-card-rows-that-fill-vendor-brand-imagery-2026-10-02) · [Phase 43 (resource conservation — adaptive poll cadence)](#phase-43--resource-conservation-adaptive-poll-cadence-2026-10-02) · [Phase 44 (vendor badges — Diagnostics, Performance, Storage)](#phase-44--vendor-badges-on-diagnostics-performance-and-storage-cards-2026-10-03) · [Phase 45 (landscape layout pass)](#phase-45--landscape-layout-pass-the-other-pages-spread-out-2026-10-03) · [Phase 46 (flow layout, window-scaled type, colour tune)](#phase-46--flow-layout-window-scaled-type-colour-tune-2026-10-03) · [Phase 47 (alerts, portrait network, type tokens)](#phase-47--alerts-visible-portrait-network-type-tokens-2026-10-04) · [Phase 48 (portrait shrink & monitor hop, dark chrome everywhere)](#phase-48--portrait-shrink--monitor-hop-dark-chrome-everywhere-2026-10-04) · [Phase 49 (background hygiene)](#phase-49--background-hygiene-bounded-diagnostics-observed-task-failures-adapter-re-resolve-2026-10-17) · [Phase 50 (dashboard GPU processes, toast click-through)](#phase-50--dashboard-gpu-processes-toast-click-through-2026-10-17) · [Phase 51 (backend/scaling: LHM 0.9.6, prepared inserts, stranded-portrait guard)](#phase-51--backendscaling-lhm-096-prepared-inserts-stranded-portrait-guard-2026-10-17) · [Phase 52 (single-instance, toast deep-links, CI head build, fan-curve engine)](#phase-52--single-instance-toast-deep-links-ci-head-build-fan-curve-engine-2026-10-17) · [Phase 53 (premium-pass Gate 0 audit & baseline)](#phase-53--premium-pass-gate-0-audit--baseline-2026-10-18) · [Phase 54 (premium-pass Gate 1 platform modernisation)](#phase-54--premium-pass-gate-1-platform--dependency-modernisation-2026-10-18) · [Phase 55 (premium-pass Gate 2 design tokens)](#phase-55--premium-pass-gate-2-design-token-system-2026-10-18) · [Phase 56 (premium-pass Gate 3 motion system)](#phase-56--premium-pass-gate-3-motion-system-2026-10-18) · [Phase 57 (premium-pass Gate 4 Thermal Aura)](#phase-57--premium-pass-gate-4-thermal-aura-backdrop-2026-10-18) · [Phase 58 (premium-pass Gate 5 component polish)](#phase-58--premium-pass-gate-5-component-polish-2026-10-18) · [Phase 59 (Gate 6 fan curve UI)](#phase-59--gate-6-fan-curve-ui-2026-10-18) · [Phase 60 (onboarding)](#phase-60--first-run-onboarding-2026-10-18) · [Phase 61 (command palette)](#phase-61--command-palette-2026-10-18) · [Phase 62 (tray flyout)](#phase-62--tray-flyout-2026-10-18) · [Phase 63 (portrait skins)](#phase-63--portrait-skins-2026-10-18) · [Phase 64 (App-head build repair)](#phase-64--app-head-build-repair-2026-10-18) · [Phase 65 (Performance-tab measure crash)](#phase-65--performance-tab-measure-crash-2026-10-18) · [Phase 66 (FlowPanel cell cap)](#phase-66--flowpanel-cell-cap-2026-10-18) · [Phase 67 (Performance masonry)](#phase-67--performance-tab-masonry-packing-2026-10-19)
+
+## Open items (the only list of open work)
+Everything below this section is history. Unticked boxes were cleared out on 2026-12-22: 37 were open
+and many had been finished in later phases.
+
+Before 1.0.0, needs the installed (elevated) app on Matt's PC:
+- [ ] Fans: each header follows its own choice, a header on "Leave on BIOS" is handed back, the curve
+      resumes after a restart, the 30 s failsafe, the fan-stop alert, the tray menu.
+- [ ] Lighting: colours are visible on the keyboard, the mouse and the Aura headers with iCUE closed;
+      re-send at startup; Save to board; a game's colour and the return to the saved lighting.
+- [ ] Alerts arrive as Windows notifications from the elevated app.
+- [ ] Gaming Profile with an anti-cheat game: it turns on, and closing Aether restores the plan.
+- [ ] RTSS overlay line in a game; Portrait Mode filling DISPLAY2; installer upgrade.
+- [ ] New `overview.png` and `performance.png` captures, with real fan headers and CPU temperature.
+- [ ] Choose a licence.
+
+After 1.0.0:
+- [ ] Unified, versioned profiles with preview and revert (39.6).
+- [ ] Bundled OpenRGB for RAM, GPU and other brands; Logitech and Razer direct control.
+- [ ] Undervolting: needs a kernel driver (Phase 19).
+- [ ] The Corsair headset (`1B1C:0A4F`): its lighting protocol is not known.
+- [ ] `Motion.cs` CA1416: `AnimationsEnabledChanged` needs 10.0.19041 and the minimum is 10.0.17763.
+- [ ] Smaller ideas: numbers drawn on the tray icon, Corsair DPI control, AIO/GPU fan protocols, memory
+      usage suggestions, product images, a GitHub social-preview image.
+
+## Phase 84 — The four must-fix items before 1.0.0, 0.9.13 (2026-12-22)
+- [x] **Corsair lighting could not work.** 0.9.12 listed USB product `1BA4` as a Dark Core mouse; its
+      own descriptor says K55 RGB PRO keyboard. It also opened the device's first interface (2-byte
+      reports), skipped the wireless receiver, and used an older packet format. New `CorsairBragi.cs`
+      speaks the protocol these devices use, on the vendor interface. Read-only queries on the test
+      rig returned `1BA4` from the keyboard and `1B80` from the mouse behind receiver `1B81`.
+      Unknown Corsair products are no longer offered as controllable.
+- [x] **Colours stay on.** These devices fall back to their stored lighting when the host goes quiet,
+      so the app keeps a session open, draws the effects itself, and hands the device back at exit.
+      A sleeping mouse gets its lighting when it wakes.
+- [x] **Warning when iCUE is running**, on each Corsair device card.
+- [x] **Windows notifications.** Windows App SDK 2.5.1 could not register a self-contained app
+      (missing `Microsoft.WindowsAppRuntime.Insights.Resource.dll`). 2.7.2 registers. If Windows
+      still refuses one, the alert comes from the tray icon.
+- [x] **A choice for each fan header:** main curve, a curve of its own, or leave on BIOS. A header
+      named as a pump is left on BIOS until someone chooses.
+- [x] **Gaming Profile survives a refused priority boost** (anti-cheat answers "access denied", an
+      exception that wasn't caught), and is undone at exit after a partial failure too. A power plan
+      that Windows refuses is now an error instead of a silent success.
+- [x] **Lighting per game**, **drive temperature and memory alerts**, **a second metric on the History
+      chart**, and **screen reader names** that say which fan, game or folder a control belongs to.
+- [x] **Removed** the storage trace log (it wrote to disk on every poll) and the plugin loader, which
+      nothing ever called.
+- Verified: 343/343 tests. In the running app, without administrator rights: notification
+  registration succeeds, the K55 accepts a colour (status 0), a sleeping mouse is reported, both
+  chart scales draw, and `--exit` closes cleanly. The fan and game rows were checked in a throwaway
+  build with made-up headers.
+- Not verified: that the colours are visible (iCUE was running), and everything under Open items.
 
 ## Phase 83 — Audit: 15 changes for daily use, 0.9.12 (2026-12-21)
 Full audit of the app plus a comparison with FanControl, g-helper, LenovoLegionToolkit, OpenRGB,
@@ -44,7 +97,7 @@ Found by running the build, and fixed:
 - Verified: App head builds with 0 errors; suite 338/338; an unelevated run visited Performance,
   Lighting, History and Settings with no change to any `StartupApproved` value; second launch
   reveals the hidden window; the chart draws two real, separate points.
-- [ ] **Needs physical validation (elevated):** fans following a custom curve and resuming after a
+- *(See Open items.)* **Needs physical validation (elevated):** fans following a custom curve and resuming after a
       restart, the 30 s failsafe, the fan-stop toast, the tray submenu, brightness and re-send on
       real devices, and toasts in the elevated app.
 
@@ -1098,7 +1151,7 @@ RamCleanerPage.tsx) and `E:\OmenCore` (CircularGauge, HardwareMonitoringDashboar
 
 Verified: App builds clean via VS MSBuild (only the pre-existing `Motion.cs` CA1416 + NETSDK1206
 notice); **92/92 tests** (78 → 92, +14 firmware-link tests).
-- [ ] Not yet run live: every Phase 41 UI behaviour above needs Matt at the machine — drag FILL
+- *(Closed 2026-12-22 without a recorded live check; the page or fix has been reworked since.)* Not yet run live: every Phase 41 UI behaviour above needs Matt at the machine — drag FILL
       across monitors, resize the dashboard, press Check Windows Update (the WU search is
       machine/service dependent and can take tens of seconds).
 
@@ -1155,11 +1208,11 @@ agent-side screenshots):**
 
 Verified: App builds clean via VS MSBuild (2 pre-existing warnings, neither introduced here);
 78/78 tests pass.
-- [ ] Open: `Motion.cs` CA1416 — `UISettings.AnimationsEnabledChanged` requires 10.0.19041 but
+- *(See Open items.)* Open: `Motion.cs` CA1416 — `UISettings.AnimationsEnabledChanged` requires 10.0.19041 but
       `TargetPlatformMinVersion` is 10.0.17763, so the warning fires on every App build (and the
       API could throw on 1809–1903 machines). Either raise the min version or guard the
       subscription. Not fixed here — it's a support-matrix decision, not a polish change.
-- [ ] Open: screenshots for `docs/screenshots/` (and wiring them into README + the landing page)
+- [x] *(Done: Phase 84 and earlier; new captures still listed under Open items.)* Open: screenshots for `docs/screenshots/` (and wiring them into README + the landing page)
       still need a human at the machine — crop the Network card's external IP first.
 
 ## Phase 39 — Premium UI/UX programme (planned; sub-phases 39.1–39.2 landed)
@@ -1222,10 +1275,10 @@ touching hardware safety (fan floors, BIOS restore, RGB conflict detection, opti
       Top Processes to the right column, "Normal · board sensors stale" headline, external IP
       masked until clicked, GPU zero-RPM explained, implausible board probes (<10 / >125 °C)
       labelled "probe likely unconnected" (value still shown). Released as **v0.9.1**.
-- [ ] 39.5 Area consolidation (Performance tabs, Devices = Firmware + Device Utilities, Lighting).
-- [ ] 39.6 Unified, versioned profiles with preview / per-component result / revert + migration.
-- [ ] 39.7 First-run onboarding (capability detection, vendor-conflict summary, skip-able).
-- [ ] 39.8 Accessibility, performance, packaging and README screenshots.
+- *(See Open items.)* 39.5 Area consolidation (Performance tabs, Devices = Firmware + Device Utilities, Lighting).
+- *(See Open items.)* 39.6 Unified, versioned profiles with preview / per-component result / revert + migration.
+- [x] *(Done: Phase 60.)* 39.7 First-run onboarding (capability detection, vendor-conflict summary, skip-able).
+- *(See Open items.)* 39.8 Accessibility, performance, packaging and README screenshots.
 
 **39.2 — Design-system foundation (implemented, build + tests verified):**
 - `Themes/Colors.xaml`: role tokens — Surface{App,Navigation,Primary,Card,Elevated,Interactive,
@@ -1316,7 +1369,7 @@ project cleanly. `Core`/`Data`/`Services`/`Tests` are unaffected either way
 (no Appx/WinUI tooling involved) and keep building fine via plain
 `dotnet build`/`dotnet test`. No system files were modified to work around
 this — it's a build-invocation change, not a fix to the missing component.
-- [ ] Not a real fix — a full Visual Studio or Build Tools repair (or
+- [x] *(Done: fixed by the Phase 64 toolchain; see CLAUDE.md.)* Not a real fix — a full Visual Studio or Build Tools repair (or
       reinstalling the "Universal Windows Platform build tools" /
       "Windows App SDK C# Templates" workload) would be the actual fix, so
       `dotnet build`/`dotnet publish` on the App project works again without
@@ -1887,7 +1940,7 @@ durable record.
   warned against — logged as future phases rather than rushed.
 - [x] Build (Services, App via VS MSBuild) and full `dotnet test` run clean
       before and after: baseline 4/4 passing, 18/18 passing after (14 new).
-- [ ] Not yet re-confirmed live against a real recurrence of the reported
+- *(Closed 2026-12-22 without a recorded live check; the page or fix has been reworked since.)* Not yet re-confirmed live against a real recurrence of the reported
       symptom, since none occurred in this session's telemetry either before
       or after the fix.
 
@@ -1911,10 +1964,10 @@ first thing anyone sees in the taskbar didn't match the app that opened.
       glow exactly, just recolours it. Regenerated the 10-size `.ico`
       (16 through 256px) from the new `Icon.png`. Synced the README's
       separate `img/Logo.png`/`Icon.png` copies to match.
-- [ ] Not yet visually confirmed live (rebuild pending — Matt's running
+- *(Closed 2026-12-22 without a recorded live check; the page or fix has been reworked since.)* Not yet visually confirmed live (rebuild pending — Matt's running
       instance has the exe locked; batching remaining changes before asking
       for a relaunch).
-- [ ] GitHub social-preview image (1280×640, shown when the repo link is
+- *(See Open items.)* GitHub social-preview image (1280×640, shown when the repo link is
       shared) — not created yet, should be generated from the new logo once
       the icon is confirmed.
 
@@ -1925,7 +1978,7 @@ first thing anyone sees in the taskbar didn't match the app that opened.
       Drivers, Device Utilities) — previously one flat list of 7 items with
       no visual grouping. Tag-based navigation switch in
       `OnNavigationSelectionChanged` is unaffected by reordering.
-- [ ] Not yet visually confirmed live (same pending rebuild as Phase 24).
+- *(Closed 2026-12-22 without a recorded live check; the page or fix has been reworked since.)* Not yet visually confirmed live (same pending rebuild as Phase 24).
 
 ### Phase 26 — Dashboard sparklines
 - [x] Added a "Trends" section at the top of the Dashboard's left column
@@ -1943,7 +1996,7 @@ first thing anyone sees in the taskbar didn't match the app that opened.
       `DashboardViewModel` gained `CpuUsageHistory`/`GpuUsageHistory`
       (`PortraitHistory`, 60-sample ring buffer — same class, same capacity,
       as Portrait Mode's own).
-- [ ] Not yet visually confirmed live.
+- *(Closed 2026-12-22 without a recorded live check; the page or fix has been reworked since.)* Not yet visually confirmed live.
 
 ### Phase 27 — History page: richer trends
 Correction on the original review: `HistoryViewModel.LoadAsync` already
@@ -1958,14 +2011,14 @@ never updated after that.
       common case, though the button still works for an on-demand refresh.
       Made `HistoryViewModel` `IDisposable` to stop the timer on navigation
       away; wired via `HistoryPage`'s `Unloaded`.
-- [ ] Not done: overlaying 2+ series at once (e.g. CPU temp + GPU temp) and
+- [x] *(Done: axis labels in Phase 83, second metric in Phase 84.)* Not done: overlaying 2+ series at once (e.g. CPU temp + GPU temp) and
       axis labels/gridlines on the chart itself — bigger changes to the
       `Canvas`/`Polyline` rendering in `HistoryPage.xaml.cs`, left for a
       later pass.
-- [ ] Not yet visually confirmed live.
+- *(Closed 2026-12-22 without a recorded live check; the page or fix has been reworked since.)* Not yet visually confirmed live.
 
 ### Phase 28 — Fan curve editor
-- [ ] Not started, biggest item of the batch. Every serious fan-control tool
+- [x] *(Done: Phases 59 and 83, per header in Phase 84.)* Not started, biggest item of the batch. Every serious fan-control tool
       (FanControl, SpeedFan, Core-Monitor) converges on a draggable
       temp-vs-speed curve instead of a flat per-channel percentage slider,
       which is all `OptimisationPage`'s Fan Control section has today. Needs
@@ -1974,7 +2027,7 @@ never updated after that.
       visual fix, so scoping this as its own phase once 24-27 land.
 
 ### Phase 29 — GPU% via vendor-native APIs (NVIDIA NVML) — someday
-- [ ] Not started, lowest priority of the batch. `hw-smi` reads GPU load via
+- *(See Open items.)* Not started, lowest priority of the batch. `hw-smi` reads GPU load via
       vendor SDKs (NVML for NVIDIA, ADLX/AMDSMI for AMD, Level-Zero for
       Intel) rather than a generic OS counter — more authoritative than
       either LHM's ADL sensor or the "GPU Engine" PDH counter Aether
@@ -2118,7 +2171,7 @@ not just stale, result. Two concrete bugs followed from that:
       unproven suspect after the duplicate-row theory was fixed and the
       dedup guard (kept, now structurally redundant but cheap) never fired
       in a clean 20+ second trace.
-- [ ] Not independently re-verified live — needs Matt's own check, and the
+- *(Closed 2026-12-22 without a recorded live check; the page or fix has been reworked since.)* Not independently re-verified live — needs Matt's own check, and the
       intermittent storage recurrence from Phase 20 still needs a bad-poll
       trace if it happens again (`storage-trace.log` logging stays in place).
 
@@ -2170,7 +2223,7 @@ a discrepancy.
       timers (Dashboard, Portrait Mode, and `HardwareMonitorService`'s own
       1-second poll) against the one singleton instance, and none of its
       collections were thread-safe before.
-- [ ] Not independently re-verified live — needs Matt's own check.
+- *(Closed 2026-12-22 without a recorded live check; the page or fix has been reworked since.)* Not independently re-verified live — needs Matt's own check.
 
 ## Phase 20 — Storage/network flicker recurrence
 Matt's report: HDD free space swinging between ~1100GB and ~784GB, upload
@@ -2200,7 +2253,7 @@ earlier DeviceId-sort fix.
       `EmaSmoother` (already built for CPU clock) now damps
       `NetworkMonitorService`'s Upload/DownloadKbps before they're published,
       not chasing a bug that was never actually there.
-- [ ] Not independently re-verified live (same computer-use limitation as
+- *(Closed 2026-12-22 without a recorded live check; the page or fix has been reworked since.)* Not independently re-verified live (same computer-use limitation as
       Portrait Mode — not a Start-Menu app) — needs Matt's own check.
 - [x] **Recurrence, with real evidence this time.** Two screenshots a few
       seconds apart showed all four physical drives moving *together* —
@@ -2280,7 +2333,7 @@ earlier DeviceId-sort fix.
       (`Win32_DiskDrive` → `Win32_DiskDriveToDiskPartition` → `Win32_LogicalDiskToPartition`)
       for correct per-drive capacity/free space on multi-drive systems
 - [x] Network monitor service (throughput, latency, external IP)
-- [ ] Live validation against real hardware (can't run WinUI3/elevated probes
+- *(Closed 2026-12-22 without a recorded live check; the page or fix has been reworked since.)* Live validation against real hardware (can't run WinUI3/elevated probes
       in this sandbox — needs a pass on Matt's machine)
 
 ## Phase 3 — Data & settings
@@ -2297,7 +2350,7 @@ earlier DeviceId-sort fix.
 - [x] Temp file / cache cleanup with safe-location allowlist
 - [x] Restore point creation (`SystemRestore` WMI class)
 - [x] Gaming profile (Game Mode registry flag, power plan switch, foreground process priority boost) — fully reversible
-- [ ] Memory usage analysis / suggestions surface in UI
+- *(See Open items.)* Memory usage analysis / suggestions surface in UI
 
 ## Phase 5 — RGB integration
 - [x] OpenRGB SDK network protocol client (controller enumeration, solid colour, brightness)
@@ -2424,7 +2477,7 @@ competitor app has this, Aether Control didn't.
       toasts work at all from an *unpackaged* WinUI3 app.
 - [x] Settings gained an "Alerts" section: enable toggle + CPU/GPU threshold
       NumberBoxes.
-- [ ] Not yet covered: RAM/drive-temp/fan-stall alerts — only CPU/GPU
+- [x] *(Done: fan stop in Phase 83, drives and memory in Phase 84.)* Not yet covered: RAM/drive-temp/fan-stall alerts — only CPU/GPU
       temperature for now, the two that actually matter for hardware safety.
 
 ## Phase 18 — Game Profiles (per-game auto Gaming Profile)
@@ -2449,7 +2502,7 @@ generic hardware, so this wasn't ported.
 - [x] Shipped in the Optimisation Centre as a "Game Profiles" section right
       below Gaming Profile — add by name + executable, per-profile enable
       checkbox, live RUNNING badge, remove.
-- [ ] Not ported: RGB colour/lighting-profile-per-game tie-in — real
+- [x] *(Done: Phase 84.)* Not ported: RGB colour/lighting-profile-per-game tie-in — real
       possibility now that Corsair direct control exists (Phase 12), just
       not wired up yet.
 
@@ -2492,10 +2545,10 @@ deferred on purpose.
       `tray_metric_preferences` is empty (true on every fresh install — the
       table is never seeded), so the tray isn't blank until Settings gets a
       UI for it.
-- [ ] No Settings UI yet to customise which metrics show or their order —
+- [x] *(Done: Settings > Tray Icon.)* No Settings UI yet to customise which metrics show or their order —
       the backend (`SaveTrayMetricPreferencesAsync`) already supports it,
       just needs a page.
-- [ ] Tray *icon* itself is still the static app icon — HWiNFO/CAM-style
+- *(See Open items.)* Tray *icon* itself is still the static app icon — HWiNFO/CAM-style
       "live number badge drawn onto the tray icon" is a further step beyond
       tooltip text, not started.
 - [x] Settings now has a "Tray Icon" section — checkboxes for the 7
@@ -2779,7 +2832,7 @@ deferred on purpose.
       border distractingly rather than read as a clickable card. Also swapped
       Optimisation's remaining plain section-header TextBlocks for the
       `SectionHeader` control for consistency with every other page.
-- [ ] **Awaiting Matt's next look** — both on whether the flicker is finally
+- *(Closed 2026-12-22 without a recorded live check; the page or fix has been reworked since.)* **Awaiting Matt's next look** — both on whether the flicker is finally
       resolved, and on the non-Dashboard pages' GUI pass (Settings grouping,
       empty states, HoverCard) that hasn't been reviewed yet.
 
@@ -2849,7 +2902,7 @@ a missing `DeviceId` assignment) each fixed a real bug without confirmation.
       regression instead of revealing one.
 - [x] `PollDiagnosticsLog` removed — it did its job; keeping it around as a
       permanent per-poll disk write would be pure overhead in a shipping build.
-- [ ] Apply the same trace-first approach (temporary targeted logging over
+- *(See Open items.)* Apply the same trace-first approach (temporary targeted logging over
       guessing) to anything else reported as "flickering" or "flaky" going
       forward, rather than pattern-matching to this bug again by reflex.
 
@@ -2873,7 +2926,7 @@ through LibreHardwareMonitorLib) or Windows' own SetupAPI/WMI
 - [x] Wired into **RGB Control** page too: a "Detected Hardware" section
       shows what's plugged in even for devices not yet controllable through
       OpenRGB (Phase 12) — detection and control stay separate concerns.
-- [ ] Highlight/reorder the vendor-link cards below to surface detected
+- *(See Open items.)* Highlight/reorder the vendor-link cards below to surface detected
       vendors first, once more than a couple of vendors are commonly detected
       in testing.
 
@@ -2909,16 +2962,16 @@ Recommended sequencing:
       devices detected on Matt's own machine (K55 RGB PRO, Dark Core RGB PRO).
       Wireless USB receivers are still detected (Phase 11) but excluded from
       the controllable list — a receiver has no LEDs of its own to light.
-- [ ] **Bundled OpenRGB for everything else**: bundle OpenRGB's own SDK
+- *(See Open items.)* **Bundled OpenRGB for everything else**: bundle OpenRGB's own SDK
       server binary inside Aether Control's install and manage it silently
       as a child process, for devices/vendors Corsair-direct doesn't cover
       (motherboard ARGB headers, RAM, other brands). Reuses the
       `OpenRgbService`/`OpenRgbClient` already built; still not started.
-- [ ] **Further out**: apply the same "port Matt's own code" approach used
+- *(See Open items.)* **Further out**: apply the same "port Matt's own code" approach used
       for Corsair to Logitech and Razer — OmenCore has `Logitech/`,
       `Razer/`, `Services/Logitech/LogitechDeviceService.cs` etc. not yet
       mined. Same licensing advantage: it's Matt's own prior work.
-- [ ] DPI control for Corsair mice: `CorsairHidDirectService` doesn't yet
+- *(See Open items.)* DPI control for Corsair mice: `CorsairHidDirectService` doesn't yet
       port OmenCore's `BuildSetDpiReport`/`ApplyDpiStagesAsync` — the report
       tables exist in OmenCore and are straightforward to add; no UI for it
       yet either (would fit Device Utilities' mouse-centre page).
@@ -2969,9 +3022,9 @@ Plan:
       Stats — LHM's own channel names ("Fan #2") are just enumeration order,
       not what's actually plugged in, so a pencil-icon button next to each
       channel opens a rename dialog and remembers the label persistently.
-- [ ] Fan curve *presets* (Silent / Balanced / Performance / Custom) as a
+- [x] *(Done: Phases 59 and 83.)* Fan curve *presets* (Silent / Balanced / Performance / Custom) as a
       layer on top of the raw per-channel sliders shipped above.
-- [ ] AIO/GPU fan vendor protocols — still blocked on Phase 12's HID work.
+- *(See Open items.)* AIO/GPU fan vendor protocols — still blocked on Phase 12's HID work.
 
 ## Phase 14 — "Look like the competitors," properly
 Carried forward from the Armoury Crate comparison a few rounds back — the
@@ -3004,7 +3057,7 @@ specific remaining gaps, not a rework.
       process is real work, and competing with the poll that took several
       rounds to make flicker-free wasn't worth it. The GPU half followed in
       Phase 50 — `GetTopByGpu` sits next to the CPU list on the same cadence.
-- [ ] Product-style imagery: even a simple vendor/category icon per detected
+- *(See Open items.)* Product-style imagery: even a simple vendor/category icon per detected
       device (Phase 11) or drive would move the RGB/Storage cards away from
       "text in a box" toward the reference apps' look.
 - [x] **Storage Cleaner shipped** — replaces the old one-click "Clean
@@ -3021,7 +3074,7 @@ specific remaining gaps, not a rework.
       `StartupManagerPage`) is separate and still not started — the existing
       "Startup Impact" list already covers enable/disable; parity would mean
       matching Radium's specific layout/detail, not new backend work.
-- [ ] Revisit NavigationView pane background layering/item spacing beyond
+- *(See Open items.)* Revisit NavigationView pane background layering/item spacing beyond
       the accent-colour cascade from Phase 9 — not yet started.
 - [x] **CPU core voltage — root-caused and fixed.** A one-shot sensor dump
       (same trace-first method as Phase 10, removed once done) showed this
