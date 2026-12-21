@@ -400,7 +400,7 @@
                         <controls:MetricCard Label="DOWNLOAD" NumericValue="{x:Bind ViewModel.NetworkDownloadMbps, Mode=OneWay}" Format="F1" Unit="Mbps" />
                         <controls:MetricCard Label="LATENCY" NumericValue="{x:Bind ViewModel.NetworkLatencyMs, Mode=OneWay}" Format="F0" Unit="ms" />
                         <controls:MetricCard Label="EXTERNAL IP" Value="{x:Bind ViewModel.NetworkExternalIpDisplay, Mode=OneWay}"
-                                              Detail="Click to show / hide" Tapped="OnExternalIpTapped"
+                                              Detail="{x:Bind ViewModel.ExternalIpHint, Mode=OneWay}" Tapped="OnExternalIpTapped"
                                               ToolTipService.ToolTip="Hidden by default so it doesn't end up in screenshots" />
                     </controls:FluidPanel>
                 </StackPanel>

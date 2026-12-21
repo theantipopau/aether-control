@@ -66,6 +66,9 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
     [ObservableProperty] private double networkDownloadMbps;
     [ObservableProperty] private double networkLatencyMs;
     [ObservableProperty] private string networkExternalIp = "—";
+    // Tells the card why the address is missing when the opt-in lookup is off, instead of
+    // showing a dash with a click hint that does nothing.
+    [ObservableProperty] private string externalIpHint = "Off in Settings";
 
     /// <summary>The public IP is masked until clicked: it identified the user's connection in a
     /// shared screenshot of the Overview. Resets per page visit, never persisted.</summary>
@@ -318,6 +321,7 @@ public sealed partial class DashboardViewModel : ObservableObject, IDisposable
         NetworkDownloadMbps = snapshot.Network.DownloadKbps / 1000;
         NetworkLatencyMs = PositiveOrMissing(snapshot.Network.LatencyMs);
         NetworkExternalIp = string.IsNullOrEmpty(snapshot.Network.ExternalIpAddress) ? "—" : snapshot.Network.ExternalIpAddress;
+        ExternalIpHint = snapshot.Network.ExternalIpLookupEnabled ? "Click to show / hide" : "Off in Settings";
 
         _drivesSync.Sync(snapshot.Drives);
         MotherboardModel = snapshot.Motherboard.Model;

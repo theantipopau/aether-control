@@ -10,7 +10,7 @@ public sealed class SettingsRepository(SqliteConnectionFactory connectionFactory
     {
         await using var connection = await connectionFactory.CreateConnectionAsync(ct).ConfigureAwait(false);
         await using var command = connection.CreateCommand();
-        command.CommandText = "SELECT theme, accent, dashboard_refresh_ms, start_with_windows, start_minimised_to_tray, minimise_to_tray_on_close, history_retention_days, logging_enabled, log_level, check_for_updates_on_startup, has_seen_onboarding, portrait_skin, rtss_overlay_enabled FROM app_settings WHERE id = 1;";
+        command.CommandText = "SELECT theme, accent, dashboard_refresh_ms, start_with_windows, start_minimised_to_tray, minimise_to_tray_on_close, history_retention_days, logging_enabled, log_level, check_for_updates_on_startup, has_seen_onboarding, portrait_skin, rtss_overlay_enabled, show_public_ip FROM app_settings WHERE id = 1;";
 
         await using var reader = await command.ExecuteReaderAsync(ct).ConfigureAwait(false);
         if (!await reader.ReadAsync(ct).ConfigureAwait(false))
@@ -18,10 +18,12 @@ public sealed class SettingsRepository(SqliteConnectionFactory connectionFactory
             return new AppSettings();
         }
 
+        // A corrupt or hand-edited value must not stop the app from starting. Invalid enums fall
+        // back to the defaults here; SettingsService then applies the numeric ranges.
         return new AppSettings
         {
-            Theme = Enum.Parse<ThemeMode>(reader.GetString(0)),
-            Accent = Enum.Parse<AccentColor>(reader.GetString(1)),
+            Theme = Enum.TryParse<ThemeMode>(reader.GetString(0), ignoreCase: true, out var theme) ? theme : ThemeMode.Dark,
+            Accent = Enum.TryParse<AccentColor>(reader.GetString(1), ignoreCase: true, out var accent) ? accent : AccentColor.Cyan,
             DashboardRefreshMs = reader.GetInt32(2),
             StartWithWindows = reader.GetInt32(3) != 0,
             StartMinimisedToTray = reader.GetInt32(4) != 0,
@@ -32,12 +34,17 @@ public sealed class SettingsRepository(SqliteConnectionFactory connectionFactory
             CheckForUpdatesOnStartup = reader.GetInt32(9) != 0,
             HasSeenOnboarding = reader.GetInt32(10) != 0,
             PortraitSkin = reader.GetString(11),
-            RtssOverlayEnabled = reader.GetInt32(12) != 0
+            RtssOverlayEnabled = reader.GetInt32(12) != 0,
+            ShowPublicIp = reader.GetInt32(13) != 0
         };
     }
 
     public async Task SaveAsync(AppSettings settings, CancellationToken ct = default)
     {
+        // Defensive, not just for the Settings page: an imported file or a future caller must not
+        // be able to write an interval the timer cannot use or an undefined enum name.
+        var safe = AppSettingsSanitizer.Normalize(settings);
+
         await using var connection = await connectionFactory.CreateConnectionAsync(ct).ConfigureAwait(false);
         await using var command = connection.CreateCommand();
         command.CommandText = """
@@ -47,22 +54,24 @@ public sealed class SettingsRepository(SqliteConnectionFactory connectionFactory
                 minimise_to_tray_on_close = $minimiseOnClose, history_retention_days = $retention,
                 logging_enabled = $loggingEnabled, log_level = $logLevel,
                 check_for_updates_on_startup = $checkUpdates, has_seen_onboarding = $onboardingSeen,
-                portrait_skin = $portraitSkin, rtss_overlay_enabled = $rtssOverlay
+                portrait_skin = $portraitSkin, rtss_overlay_enabled = $rtssOverlay,
+                show_public_ip = $showPublicIp
             WHERE id = 1;
             """;
-        command.Parameters.AddWithValue("$theme", settings.Theme.ToString());
-        command.Parameters.AddWithValue("$accent", settings.Accent.ToString());
-        command.Parameters.AddWithValue("$refresh", settings.DashboardRefreshMs);
-        command.Parameters.AddWithValue("$startWithWindows", settings.StartWithWindows ? 1 : 0);
-        command.Parameters.AddWithValue("$startMinimised", settings.StartMinimisedToTray ? 1 : 0);
-        command.Parameters.AddWithValue("$minimiseOnClose", settings.MinimiseToTrayOnClose ? 1 : 0);
-        command.Parameters.AddWithValue("$retention", settings.HistoryRetentionDays);
-        command.Parameters.AddWithValue("$loggingEnabled", settings.LoggingEnabled ? 1 : 0);
-        command.Parameters.AddWithValue("$logLevel", settings.LogLevel);
-        command.Parameters.AddWithValue("$checkUpdates", settings.CheckForUpdatesOnStartup ? 1 : 0);
-        command.Parameters.AddWithValue("$onboardingSeen", settings.HasSeenOnboarding ? 1 : 0);
-        command.Parameters.AddWithValue("$portraitSkin", settings.PortraitSkin);
-        command.Parameters.AddWithValue("$rtssOverlay", settings.RtssOverlayEnabled ? 1 : 0);
+        command.Parameters.AddWithValue("$theme", safe.Theme.ToString());
+        command.Parameters.AddWithValue("$accent", safe.Accent.ToString());
+        command.Parameters.AddWithValue("$refresh", safe.DashboardRefreshMs);
+        command.Parameters.AddWithValue("$startWithWindows", safe.StartWithWindows ? 1 : 0);
+        command.Parameters.AddWithValue("$startMinimised", safe.StartMinimisedToTray ? 1 : 0);
+        command.Parameters.AddWithValue("$minimiseOnClose", safe.MinimiseToTrayOnClose ? 1 : 0);
+        command.Parameters.AddWithValue("$retention", safe.HistoryRetentionDays);
+        command.Parameters.AddWithValue("$loggingEnabled", safe.LoggingEnabled ? 1 : 0);
+        command.Parameters.AddWithValue("$logLevel", safe.LogLevel);
+        command.Parameters.AddWithValue("$checkUpdates", safe.CheckForUpdatesOnStartup ? 1 : 0);
+        command.Parameters.AddWithValue("$onboardingSeen", safe.HasSeenOnboarding ? 1 : 0);
+        command.Parameters.AddWithValue("$portraitSkin", safe.PortraitSkin);
+        command.Parameters.AddWithValue("$rtssOverlay", safe.RtssOverlayEnabled ? 1 : 0);
+        command.Parameters.AddWithValue("$showPublicIp", safe.ShowPublicIp ? 1 : 0);
 
         await command.ExecuteNonQueryAsync(ct).ConfigureAwait(false);
     }

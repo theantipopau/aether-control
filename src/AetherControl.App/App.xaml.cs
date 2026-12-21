@@ -45,28 +45,62 @@ public partial class App : Application
 
     protected override async void OnLaunched(LaunchActivatedEventArgs args)
     {
-        // A second process opening its own LibreHardwareMonitor session would contend with the
-        // first for the same Super I/O chip (both sides reading garbage persistently) — refuse
-        // the launch and foreground the running instance instead. Held for process lifetime via
-        // the field; the OS releases it on crash, so a dead holder can never wedge startup.
-        var exitRequested = Environment.GetCommandLineArgs().Contains("--exit", StringComparer.OrdinalIgnoreCase);
-        _singleInstance = new SingleInstanceGuard("Local\\AetherControl.SingleInstance.v1");
-        if (!_singleInstance.IsFirstInstance || exitRequested)
+        try
         {
-            if (exitRequested)
+            // A second process opening its own LibreHardwareMonitor session would contend with the
+            // first for the same Super I/O chip (both sides reading garbage persistently) — refuse
+            // the launch and foreground the running instance instead. Held for process lifetime via
+            // the field; the OS releases it on crash, so a dead holder can never wedge startup.
+            var exitRequested = Environment.GetCommandLineArgs().Contains("--exit", StringComparer.OrdinalIgnoreCase);
+            _singleInstance = new SingleInstanceGuard("Local\\AetherControl.SingleInstance.v1");
+            if (!_singleInstance.IsFirstInstance || exitRequested)
             {
-                _singleInstance.Dispose();
-                ExitSignal.SignalAndWait(TimeSpan.FromSeconds(15));
+                if (exitRequested)
+                {
+                    _singleInstance.Dispose();
+                    ExitSignal.SignalAndWait(TimeSpan.FromSeconds(15));
+                }
+                else
+                {
+                    SingleInstanceFocus.FocusExisting();
+                }
+
+                Exit();
+                return;
             }
-            else
+
+            await StartAsync();
+        }
+        catch (Exception ex)
+        {
+            // Anything from a locked database to a failed notification registration used to leave
+            // a process with no window and no explanation. Log it, show it, then exit.
+            UnhandledExceptionLog.Write(ex, "Startup failure");
+            StartupErrorDialog.Show(
+                "Aether Control could not start." + Environment.NewLine + Environment.NewLine +
+                ex.Message + Environment.NewLine + Environment.NewLine +
+                "The details were written to:" + Environment.NewLine + UnhandledExceptionLog.FilePath,
+                "Aether Control");
+
+            try
             {
-                SingleInstanceFocus.FocusExisting();
+                _host?.Dispose();
+            }
+            catch
+            {
+                // The process is about to exit; a failed dispose must not hide the startup error.
             }
 
             Exit();
-            return;
         }
+    }
 
+    /// <summary>
+    /// The part of startup that can fail, kept separate so one try/catch in
+    /// <see cref="OnLaunched"/> covers every awaited step.
+    /// </summary>
+    private async Task StartAsync()
+    {
         _host = Host.CreateDefaultBuilder()
             .ConfigureServices(services => services.AddAetherControlServices())
             // No logging provider was ever registered anywhere in this app — every _logger.LogWarning
@@ -124,9 +158,10 @@ public partial class App : Application
             }
         });
 
-        // StartMinimisedToTray was previously saved to Settings and never read by anything — the
-        // window always showed on launch regardless of this toggle.
-        if (settings.Current.StartMinimisedToTray)
+        // A first launch must be visible so the welcome guide has a window to parent. A saved
+        // "start minimised" preference only applies after onboarding has been seen; the old code
+        // hid a fresh install behind a tray icon. New installs also default the toggle to off.
+        if (settings.Current.StartMinimisedToTray && settings.Current.HasSeenOnboarding)
         {
             MainWindow.AppWindow.Hide();
         }

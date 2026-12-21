@@ -37,11 +37,14 @@ public class UpdateAndMigrationTests : IDisposable
         Assert.False(settings.HasSeenOnboarding); // default unseen — existing installs get the dialog once
         Assert.Equal("Default", settings.PortraitSkin); // default skin keeps the current look
         Assert.False(settings.RtssOverlayEnabled); // 005: overlay output is opt-in
+        Assert.False(settings.StartMinimisedToTray); // first launch must show the window
+        Assert.False(settings.ShowPublicIp); // 006: the only outbound reading is opt-in
 
         settings.CheckForUpdatesOnStartup = true;
         settings.HasSeenOnboarding = true;
         settings.PortraitSkin = "OledBlack";
         settings.RtssOverlayEnabled = true;
+        settings.ShowPublicIp = true;
         await first.SaveAsync(settings);
 
         // A fresh factory is a second app launch: the ALTER TABLEs must not run again.
@@ -51,6 +54,7 @@ public class UpdateAndMigrationTests : IDisposable
         Assert.True(reloaded.HasSeenOnboarding);
         Assert.Equal("OledBlack", reloaded.PortraitSkin);
         Assert.True(reloaded.RtssOverlayEnabled);
+        Assert.True(reloaded.ShowPublicIp);
     }
 
     [Fact]
@@ -80,6 +84,7 @@ public class UpdateAndMigrationTests : IDisposable
         Assert.False(settings.HasSeenOnboarding); // 003 backfills unseen on pre-tracking databases too
         Assert.Equal("Default", settings.PortraitSkin); // 004 backfills the default skin likewise
         Assert.False(settings.RtssOverlayEnabled); // 005 backfills off
+        Assert.False(settings.ShowPublicIp); // 006 backfills off on pre-tracking databases too
     }
 
     public void Dispose()

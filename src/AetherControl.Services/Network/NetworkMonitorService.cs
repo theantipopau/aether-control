@@ -24,6 +24,7 @@ public sealed class NetworkMonitorService : INetworkMonitorService
 
     private readonly ILogger<NetworkMonitorService> _logger;
     private readonly HttpClient _httpClient;
+    private readonly ISettingsService _settings;
     private readonly Ping _ping = new();
     // Raw byte-delta throughput is genuinely bursty (background sync, telemetry, prefetch) —
     // a real "1 Mbps then 40 then 2" pattern reads as flickering on a fixed dashboard card even
@@ -50,10 +51,11 @@ public sealed class NetworkMonitorService : INetworkMonitorService
     // 2026-11-15 15:15:19). One sample at a time; an overlapping tick is skipped, not queued.
     private int _sampling;
 
-    public NetworkMonitorService(ILogger<NetworkMonitorService> logger, HttpClient httpClient)
+    public NetworkMonitorService(ILogger<NetworkMonitorService> logger, HttpClient httpClient, ISettingsService settings)
     {
         _logger = logger;
         _httpClient = httpClient;
+        _settings = settings;
         _httpClient.Timeout = TimeSpan.FromSeconds(3);
     }
 
@@ -158,12 +160,23 @@ public sealed class NetworkMonitorService : INetworkMonitorService
 
         info.LatencyMs = _lastLatencyMs;
 
-        if (DateTimeOffset.UtcNow - _lastExternalIpFetch > ExternalIpRefreshInterval)
+        // Opt-in only (Phase 82): this is the one reading that leaves the machine. The setting is
+        // read every sample, so turning it off in Settings takes effect within one poll.
+        var publicIpEnabled = _settings.Current.ShowPublicIp;
+        info.ExternalIpLookupEnabled = publicIpEnabled;
+        if (!publicIpEnabled)
+        {
+            // Drop any address already fetched. A disabled lookup must not stay visible in the
+            // dashboard, the tray or the JSON API through a stale value.
+            _externalIp = string.Empty;
+            _lastExternalIpFetch = DateTimeOffset.MinValue;
+        }
+        else if (DateTimeOffset.UtcNow - _lastExternalIpFetch > ExternalIpRefreshInterval)
         {
             _ = RefreshExternalIpAsync();
         }
 
-        info.ExternalIpAddress = _externalIp;
+        info.ExternalIpAddress = publicIpEnabled ? _externalIp : string.Empty;
         Latest = info;
         Updated?.Invoke(this, info);
     }
@@ -187,7 +200,12 @@ public sealed class NetworkMonitorService : INetworkMonitorService
         try
         {
             var ip = await _httpClient.GetStringAsync("https://api.ipify.org").ConfigureAwait(false);
-            _externalIp = ip.Trim();
+            // The user can switch the lookup off while this request is in flight. Do not store
+            // the result in that case.
+            if (_settings.Current.ShowPublicIp)
+            {
+                _externalIp = ip.Trim();
+            }
         }
         catch (Exception ex)
         {

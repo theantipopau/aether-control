@@ -138,6 +138,10 @@ public sealed class NetworkInfo
     public double DownloadKbps { get; set; }
     public double LatencyMs { get; set; }
     public string ExternalIpAddress { get; set; } = string.Empty;
+
+    /// <summary>False while the opt-in public IP lookup is off, so the UI can say "Off in
+    /// Settings" instead of showing an unexplained dash or a stale address.</summary>
+    public bool ExternalIpLookupEnabled { get; set; }
 }
 
 public sealed class HardwareSnapshot

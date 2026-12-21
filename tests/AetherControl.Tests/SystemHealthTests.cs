@@ -37,6 +37,17 @@ public class SystemHealthTests
     }
 
     [Fact]
+    public void WarningTitle_DescribesTemperature_NotWorkload()
+    {
+        // The old title was "Under load" at 75 °C, which described the workload rather than the
+        // thermal state the warning was actually about.
+        var result = SystemHealth.Evaluate(80, 45, 60, motherboardStale: false);
+
+        Assert.Equal(HealthLevel.Warning, result.Level);
+        Assert.Equal("Warm", result.Title);
+    }
+
+    [Fact]
     public void StaleMotherboard_IsMentioned_WithoutChangingLevel()
     {
         var result = SystemHealth.Evaluate(61, 45, 60, motherboardStale: true);

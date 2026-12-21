@@ -1,3 +1,4 @@
+using System.ComponentModel;
 using AetherControl.App.Services;
 using AetherControl.App.Theming;
 using AetherControl.Core.Enums;
@@ -28,13 +29,54 @@ public sealed partial class SettingsViewModel : ObservableObject
         (MetricKind.NetworkUploadKbps, "Network upload", false)
     ];
 
+    // Every value that should be written as soon as the user changes it. Status and result
+    // messages are deliberately absent: they change during a save, so including them would
+    // schedule another save from inside the first one.
+    private static readonly HashSet<string> AutoSaveProperties =
+    [
+        nameof(Accent),
+        nameof(DashboardRefreshMs),
+        nameof(StartWithWindows),
+        nameof(StartMinimisedToTray),
+        nameof(MinimiseToTrayOnClose),
+        nameof(HistoryRetentionDays),
+        nameof(LoggingEnabled),
+        nameof(LogLevel),
+        nameof(TemperatureAlertsEnabled),
+        nameof(MainGlowEnabled),
+        nameof(PortraitGlowEnabled),
+        nameof(LocalApiEnabled),
+        nameof(LocalApiPort),
+        nameof(PortraitSkinIndex),
+        nameof(CpuTemperatureAlertThreshold),
+        nameof(GpuTemperatureAlertThreshold),
+        nameof(RtssOverlayEnabled),
+        nameof(CheckForUpdatesOnStartup),
+        nameof(ShowPublicIp)
+    ];
+
     private readonly ISettingsService _settingsService;
+    private readonly IHardwareMonitorService _hardwareMonitor;
     private readonly AlertSettingsStore _alertSettingsStore;
     private readonly ThermalAuraSettingsStore _auraSettingsStore;
     private readonly MetricsServerSettingsStore _metricsSettingsStore;
     private readonly LocalMetricsServer _metricsServer;
     private readonly AutostartService _autostartService;
     private readonly AetherControl.Core.Alerts.AlertLog _alertLog;
+    private readonly SemaphoreSlim _saveLock = new(1, 1);
+
+    private CancellationTokenSource? _autoSaveDebounce;
+    private bool _initialized;
+    private bool _suppressAutoSave;
+    private bool _isDirty;
+    // Incremented for every user change and for an import. A queued auto-save captures its
+    // generation and skips if a newer change (or an import) has superseded it.
+    private int _saveGeneration;
+    private int _lastAppliedRefreshMs;
+    // The toggle reflects Task Scheduler's real state on open, which can legitimately differ
+    // from the database. Remember what was last applied so an unrelated auto-save does not run
+    // schtasks again, while still applying a real toggle change (including drift repair).
+    private bool _lastAppliedStartWithWindows;
 
     // Dark-only: Themes/Colors.xaml is a single hardcoded dark palette and App.xaml pins
     // RequestedTheme="Dark" so stock WinUI chrome matches it regardless of the system theme.
@@ -62,6 +104,8 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private int portraitSkinIndex;
     [ObservableProperty] private double cpuTemperatureAlertThreshold;
     [ObservableProperty] private double gpuTemperatureAlertThreshold;
+    // Opt-in and off by default: the only reading that leaves this PC.
+    [ObservableProperty] private bool showPublicIp;
 
     public IReadOnlyList<AccentColor> AccentOptions { get; } = Enum.GetValues<AccentColor>();
     public IReadOnlyList<string> PortraitSkinOptions { get; } =
@@ -82,10 +126,12 @@ public sealed partial class SettingsViewModel : ObservableObject
     public string AppVersionText { get; } = FormatVersion(GitHubUpdateCheckService.CurrentVersion);
     public string RuntimeText { get; } = $".NET {Environment.Version} · {System.Runtime.InteropServices.RuntimeInformation.OSDescription}";
 
-    public SettingsViewModel(ISettingsService settingsService, AlertSettingsStore alertSettingsStore, ThermalAuraSettingsStore auraSettingsStore, AutostartService autostartService,
+    public SettingsViewModel(ISettingsService settingsService, IHardwareMonitorService hardwareMonitor,
+        AlertSettingsStore alertSettingsStore, ThermalAuraSettingsStore auraSettingsStore, AutostartService autostartService,
         IUpdateCheckService updateCheckService, AetherControl.Core.Alerts.AlertLog alertLog, AetherControl.Services.Processes.RtssOverlayService rtssOverlay,
         MetricsServerSettingsStore metricsSettingsStore, LocalMetricsServer metricsServer)
     {
+        _hardwareMonitor = hardwareMonitor;
         _metricsSettingsStore = metricsSettingsStore;
         _metricsServer = metricsServer;
         LocalApiEnabled = metricsSettingsStore.Current.Enabled;
@@ -97,28 +143,19 @@ public sealed partial class SettingsViewModel : ObservableObject
         _rtssOverlay = rtssOverlay;
         _alertLog = alertLog;
         _settingsService = settingsService;
-        var current = _settingsService.Current;
-        CheckForUpdatesOnStartup = current.CheckForUpdatesOnStartup;
-        RtssOverlayEnabled = current.RtssOverlayEnabled;
         _alertSettingsStore = alertSettingsStore;
         _auraSettingsStore = auraSettingsStore;
+        _autostartService = autostartService;
+
+        var current = _settingsService.Current;
+        ApplySettingsToView(current);
+        _lastAppliedRefreshMs = current.DashboardRefreshMs;
+        // Reflects the real Task Scheduler state, not just whatever was last saved to the database.
+        _lastAppliedStartWithWindows = _autostartService.IsEnabled();
+        StartWithWindows = _lastAppliedStartWithWindows;
+
         MainGlowEnabled = auraSettingsStore.Current.MainGlowEnabled;
         PortraitGlowEnabled = auraSettingsStore.Current.PortraitGlowEnabled;
-        PortraitSkinIndex = Math.Max(0, Theming.PortraitSkinApplier.Skins
-            .Select((skin, index) => (skin, index))
-            .FirstOrDefault(pair => pair.skin.Id == Theming.PortraitSkinApplier.Normalise(current.PortraitSkin)).index);
-        _autostartService = autostartService;
-        Accent = current.Accent;
-        DashboardRefreshMs = current.DashboardRefreshMs;
-        // Reflects the real Task Scheduler state, not just whatever was last saved to the database —
-        // the two can legitimately drift (e.g. the user removed the task manually, or SetEnabled's
-        // best-effort schtasks call silently failed last time).
-        StartWithWindows = _autostartService.IsEnabled();
-        StartMinimisedToTray = current.StartMinimisedToTray;
-        MinimiseToTrayOnClose = current.MinimiseToTrayOnClose;
-        HistoryRetentionDays = current.HistoryRetentionDays;
-        LoggingEnabled = current.LoggingEnabled;
-        LogLevel = current.LogLevel;
 
         var alerts = _alertSettingsStore.Current;
         TemperatureAlertsEnabled = alerts.Enabled;
@@ -126,6 +163,97 @@ public sealed partial class SettingsViewModel : ObservableObject
         GpuTemperatureAlertThreshold = alerts.GpuTemperatureThreshold;
 
         _ = LoadTrayMetricOptionsAsync();
+        _initialized = true;
+    }
+
+    /// <summary>Writes every changed value after a short pause. This replaced the single Save
+    /// button at the bottom of a long page: a toggle near the top could be lost by navigating
+    /// away, and the button sat below the fold on a 1080p screen.</summary>
+    protected override void OnPropertyChanged(PropertyChangedEventArgs e)
+    {
+        base.OnPropertyChanged(e);
+        if (_initialized && !_suppressAutoSave && e.PropertyName is { } name && AutoSaveProperties.Contains(name))
+        {
+            QueueAutoSave();
+        }
+    }
+
+    private void QueueAutoSave()
+    {
+        _isDirty = true;
+        var generation = ++_saveGeneration;
+        _autoSaveDebounce?.Cancel();
+        _autoSaveDebounce?.Dispose();
+        _autoSaveDebounce = new CancellationTokenSource();
+        _ = AutoSaveAsync(generation, _autoSaveDebounce.Token);
+    }
+
+    private async Task AutoSaveAsync(int generation, CancellationToken cancellationToken)
+    {
+        try
+        {
+            // A NumberBox can emit several values while the user types or holds the spinner.
+            await Task.Delay(350, cancellationToken);
+        }
+        catch (OperationCanceledException)
+        {
+            return;
+        }
+
+        try
+        {
+            await SaveCoreAsync(generation);
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"Couldn't save settings: {ex.Message}";
+        }
+    }
+
+    /// <summary>Saves any debounced change now. The page calls this when it unloads, so a
+    /// toggle changed just before navigating away is not lost in the debounce window. It is a
+    /// no-op when nothing changed, so leaving Settings does not rewrite every store.</summary>
+    public async Task FlushAsync()
+    {
+        _autoSaveDebounce?.Cancel();
+        if (_isDirty)
+        {
+            await SaveAsync();
+        }
+    }
+
+    private void ApplySettingsToView(AppSettings current)
+    {
+        Accent = current.Accent;
+        DashboardRefreshMs = current.DashboardRefreshMs;
+        StartWithWindows = current.StartWithWindows;
+        StartMinimisedToTray = current.StartMinimisedToTray;
+        MinimiseToTrayOnClose = current.MinimiseToTrayOnClose;
+        HistoryRetentionDays = current.HistoryRetentionDays;
+        LoggingEnabled = current.LoggingEnabled;
+        LogLevel = current.LogLevel;
+        CheckForUpdatesOnStartup = current.CheckForUpdatesOnStartup;
+        RtssOverlayEnabled = current.RtssOverlayEnabled;
+        ShowPublicIp = current.ShowPublicIp;
+        PortraitSkinIndex = Math.Max(0, Theming.PortraitSkinApplier.Skins
+            .Select((skin, index) => (skin, index))
+            .FirstOrDefault(pair => pair.skin.Id == Theming.PortraitSkinApplier.Normalise(current.PortraitSkin)).index);
+    }
+
+    /// <summary>Re-applies imported settings to the controls while auto-save is suppressed. The
+    /// imported values are already in the database; writing the old control values back would
+    /// silently undo the import on the next edit.</summary>
+    private void ReloadFromCurrent()
+    {
+        _suppressAutoSave = true;
+        try
+        {
+            ApplySettingsToView(_settingsService.Current);
+        }
+        finally
+        {
+            _suppressAutoSave = false;
+        }
     }
 
     private async Task LoadTrayMetricOptionsAsync()
@@ -133,13 +261,24 @@ public sealed partial class SettingsViewModel : ObservableObject
         var stored = await _settingsService.GetTrayMetricPreferencesAsync();
         var enabledByMetric = stored.ToDictionary(p => p.Metric, p => p.Enabled);
 
-        TrayMetricOptions = SupportedTrayMetrics
+        var options = SupportedTrayMetrics
             .Select(m => new TrayMetricOption(m.Metric, m.DisplayName, enabledByMetric.GetValueOrDefault(m.Metric, m.DefaultEnabled)))
             .ToList();
+
+        TrayMetricOptions = options;
+        foreach (var option in options)
+        {
+            option.PropertyChanged += (_, e) =>
+            {
+                if (e.PropertyName == nameof(TrayMetricOption.IsEnabled))
+                {
+                    QueueAutoSave();
+                }
+            };
+        }
     }
 
-    // Wrapper so a failed save (disk, DB, autostart task) shows on the page instead of faulting the click.
-    [RelayCommand]
+    // Wrapper so a failed explicit save shows on the page instead of faulting the caller.
     private async Task SaveAsync()
     {
         try
@@ -152,72 +291,128 @@ public sealed partial class SettingsViewModel : ObservableObject
         }
     }
 
-    private async Task SaveCoreAsync()
+    private async Task SaveCoreAsync(int? autoSaveGeneration = null)
     {
-        var updated = _settingsService.Current;
-        updated.Accent = Accent;
-        updated.DashboardRefreshMs = (int)DashboardRefreshMs;
-        updated.StartWithWindows = StartWithWindows;
-        updated.StartMinimisedToTray = StartMinimisedToTray;
-        updated.MinimiseToTrayOnClose = MinimiseToTrayOnClose;
-        updated.HistoryRetentionDays = (int)HistoryRetentionDays;
-        updated.LoggingEnabled = LoggingEnabled;
-        updated.LogLevel = LogLevel;
-        updated.CheckForUpdatesOnStartup = CheckForUpdatesOnStartup;
-        updated.RtssOverlayEnabled = RtssOverlayEnabled;
-        updated.PortraitSkin = Theming.PortraitSkinApplier.Skins[Math.Clamp(PortraitSkinIndex, 0, Theming.PortraitSkinApplier.Skins.Count - 1)].Id;
-
-        // Was previously just a bool saved to the database — nothing ever created or removed the
-        // actual Task Scheduler entry, so the toggle had no real effect either way.
-        _autostartService.SetEnabled(StartWithWindows);
-
-        await _settingsService.SaveAsync(updated);
-        LoggingSettings.Apply(updated.LoggingEnabled, updated.LogLevel);
-        _rtssOverlay.SetEnabled(updated.RtssOverlayEnabled);
-
-        var trayPreferences = TrayMetricOptions
-            .Select((option, index) => new TrayMetricPreference { Metric = option.Metric, Enabled = option.IsEnabled, Order = index })
-            .ToList();
-        await _settingsService.SaveTrayMetricPreferencesAsync(trayPreferences);
-
-        _alertSettingsStore.Save(new AlertSettings
+        // One save at a time: an auto-save can still be running when the next change lands.
+        await _saveLock.WaitAsync();
+        try
         {
-            Enabled = TemperatureAlertsEnabled,
-            CpuTemperatureThreshold = CpuTemperatureAlertThreshold,
-            GpuTemperatureThreshold = GpuTemperatureAlertThreshold
-        });
-        _auraSettingsStore.Save(new ThermalAuraSettings
-        {
-            MainGlowEnabled = MainGlowEnabled,
-            PortraitGlowEnabled = PortraitGlowEnabled
-        });
+            if (autoSaveGeneration is { } generation && generation != _saveGeneration)
+            {
+                // A newer change or an import has already superseded this queued save. Writing
+                // the control values now would put stale data over the import.
+                return;
+            }
 
-        // NumberBox can hand back NaN for an empty box — fall back to the default rather than
-        // casting NaN to an undefined port number.
-        var apiPort = double.IsFinite(LocalApiPort)
-            ? (int)Math.Clamp(LocalApiPort, 1024, 65535)
-            : LocalMetricsServer.DefaultPort;
-        _metricsSettingsStore.Save(new MetricsServerSettings
-        {
-            Enabled = LocalApiEnabled,
-            Port = apiPort
-        });
-        // Applies live: switching it on starts the listener without a restart, switching it off
-        // releases the port. The text below reports what actually happened, including a bind
-        // failure, so an enabled-but-off API is never silent.
-        _metricsServer.Apply(LocalApiEnabled, apiPort);
-        LocalApiStatusText = _metricsServer.StatusMessage;
+            var generationAtStart = _saveGeneration;
+            StatusMessage = "Saving…";
+            // Only mention the restart when the accent actually changed; every other auto-save
+            // must not repeat that sentence.
+            var accentChanged = Accent != _settingsService.Current.Accent;
+            var updated = _settingsService.Current;
+            updated.Accent = Accent;
+            updated.DashboardRefreshMs = (int)DashboardRefreshMs;
+            updated.StartWithWindows = StartWithWindows;
+            updated.StartMinimisedToTray = StartMinimisedToTray;
+            updated.MinimiseToTrayOnClose = MinimiseToTrayOnClose;
+            updated.HistoryRetentionDays = (int)HistoryRetentionDays;
+            updated.LoggingEnabled = LoggingEnabled;
+            updated.LogLevel = LogLevel;
+            updated.CheckForUpdatesOnStartup = CheckForUpdatesOnStartup;
+            updated.RtssOverlayEnabled = RtssOverlayEnabled;
+            updated.ShowPublicIp = ShowPublicIp;
+            updated.PortraitSkin = Theming.PortraitSkinApplier.Skins[Math.Clamp(PortraitSkinIndex, 0, Theming.PortraitSkinApplier.Skins.Count - 1)].Id;
 
-        // Aether Control's own custom-styled elements (gauges, cards, hover borders) pick up the
-        // new accent immediately since they share one mutated brush instance; stock WinUI controls
-        // (buttons, switches, the nav selection pill) derive from SystemAccentColor through
-        // ThemeResource chains that don't reliably re-resolve without a restart.
-        AccentPalette.Apply(updated.Accent);
-        // Skins mutate shared brushes, so this lands instantly — including an open Portrait window.
-        Theming.PortraitSkinApplier.Apply(updated.PortraitSkin);
-        StatusMessage = LocalApiEnabled && !_metricsServer.IsRunning
-            ? $"Settings saved, but the local monitoring API did not start: {_metricsServer.StatusMessage}"
-            : "Settings saved. Restart Aether Control for the new accent colour to fully apply everywhere.";
+            // Was previously a bool saved to the database — nothing ever created or removed the
+            // actual Task Scheduler entry. Run it only when the toggle really changed, or every
+            // unrelated auto-save would call schtasks.
+            var startWithWindowsChanged = StartWithWindows != _lastAppliedStartWithWindows;
+            if (startWithWindowsChanged)
+            {
+                // schtasks can block for seconds; auto-save runs on the UI thread, so never wait
+                // for it there. Await the work without holding up rendering.
+                await Task.Run(() => _autostartService.SetEnabled(StartWithWindows));
+            }
+
+            await _settingsService.SaveAsync(updated);
+            if (startWithWindowsChanged)
+            {
+                // Only remember success after the row is written, so a failed save retries the
+                // task change next time instead of believing it already applied.
+                _lastAppliedStartWithWindows = StartWithWindows;
+            }
+            // Apply the normalised copy, not the raw control values: an empty NumberBox can hand
+            // back NaN, and the sanitizer is what turns that into a safe interval. This also makes
+            // the refresh-rate setting take effect now instead of only after a restart.
+            var saved = _settingsService.Current;
+            if (saved.DashboardRefreshMs != _lastAppliedRefreshMs)
+            {
+                // Only restart the poll timer when the rate really changed. Every unrelated
+                // auto-save would otherwise reset the hardware and network sampling baselines.
+                _hardwareMonitor.SetPollingInterval(TimeSpan.FromMilliseconds(saved.DashboardRefreshMs));
+                _lastAppliedRefreshMs = saved.DashboardRefreshMs;
+            }
+
+            LoggingSettings.Apply(saved.LoggingEnabled, saved.LogLevel);
+            _rtssOverlay.SetEnabled(saved.RtssOverlayEnabled);
+
+            var trayPreferences = TrayMetricOptions
+                .Select((option, index) => new TrayMetricPreference { Metric = option.Metric, Enabled = option.IsEnabled, Order = index })
+                .ToList();
+            await _settingsService.SaveTrayMetricPreferencesAsync(trayPreferences);
+
+            _alertSettingsStore.Save(new AlertSettings
+            {
+                Enabled = TemperatureAlertsEnabled,
+                CpuTemperatureThreshold = CpuTemperatureAlertThreshold,
+                GpuTemperatureThreshold = GpuTemperatureAlertThreshold
+            });
+            _auraSettingsStore.Save(new ThermalAuraSettings
+            {
+                MainGlowEnabled = MainGlowEnabled,
+                PortraitGlowEnabled = PortraitGlowEnabled
+            });
+
+            // NumberBox can hand back NaN for an empty box — fall back to the default rather than
+            // casting NaN to an undefined port number.
+            var apiPort = double.IsFinite(LocalApiPort)
+                ? (int)Math.Clamp(LocalApiPort, 1024, 65535)
+                : LocalMetricsServer.DefaultPort;
+            _metricsSettingsStore.Save(new MetricsServerSettings
+            {
+                Enabled = LocalApiEnabled,
+                Port = apiPort
+            });
+            // Applies live: switching it on starts the listener without a restart, switching it off
+            // releases the port. The text below reports what actually happened, including a bind
+            // failure, so an enabled-but-off API is never silent.
+            _metricsServer.Apply(LocalApiEnabled, apiPort);
+            LocalApiStatusText = _metricsServer.StatusMessage;
+
+            // Aether Control's own custom-styled elements (gauges, cards, hover borders) pick up the
+            // new accent immediately since they share one mutated brush instance; stock WinUI controls
+            // (buttons, switches, the nav selection pill) derive from SystemAccentColor through
+            // ThemeResource chains that don't reliably re-resolve without a restart.
+            AccentPalette.Apply(saved.Accent);
+            // Skins mutate shared brushes, so this lands instantly — including an open Portrait window.
+            Theming.PortraitSkinApplier.Apply(saved.PortraitSkin);
+            StatusMessage = LocalApiEnabled && !_metricsServer.IsRunning
+                ? $"Settings saved, but the local monitoring API did not start: {_metricsServer.StatusMessage}"
+                : accentChanged
+                    ? "Saved. Restart Aether Control to apply the new accent to standard controls."
+                    : "Saved.";
+
+            // A change that landed during this save keeps the dirty flag set; its own save runs
+            // next. Otherwise this save is the last word and the page-exit flush can skip.
+            if (generationAtStart == _saveGeneration)
+            {
+                _isDirty = false;
+            }
+        }
+        finally
+        {
+            _saveLock.Release();
+        }
     }
 
     /// <summary>Fires the exact toast + AlertLog path a real temperature trip uses, so the whole
@@ -298,12 +493,42 @@ public sealed partial class SettingsViewModel : ObservableObject
 
         try
         {
-            await _settingsService.ImportConfigurationAsync(await File.ReadAllTextAsync(path));
-            StatusMessage = "Configuration imported.";
+            var json = await File.ReadAllTextAsync(path);
+            // Cancel a pending debounce and wait for a save already in flight before writing the
+            // import. Otherwise that save could land afterwards and put the old control values
+            // back over the imported ones.
+            _autoSaveDebounce?.Cancel();
+            // Invalidate every queued auto-save, including one already waiting on the lock: it
+            // must not write the old control values after the import lands.
+            _saveGeneration++;
+            await _saveLock.WaitAsync();
+            try
+            {
+                await _settingsService.ImportConfigurationAsync(json);
+            }
+            finally
+            {
+                _saveLock.Release();
+            }
         }
         catch (Exception ex)
         {
             StatusMessage = $"Import failed: {ex.Message}";
+            return;
+        }
+
+        try
+        {
+            // The imported values are already saved. Reload the controls before any auto-save can
+            // write the old values back, then apply them (accent, logging, tray, autostart, API).
+            ReloadFromCurrent();
+            await LoadTrayMetricOptionsAsync();
+            await SaveCoreAsync();
+            StatusMessage = "Configuration imported.";
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"Configuration imported, but applying it failed: {ex.Message}";
         }
     }
 }

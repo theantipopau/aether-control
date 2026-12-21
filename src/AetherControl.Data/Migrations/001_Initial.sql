@@ -9,7 +9,7 @@ CREATE TABLE IF NOT EXISTS app_settings (
     accent                      TEXT NOT NULL DEFAULT 'Cyan',
     dashboard_refresh_ms        INTEGER NOT NULL DEFAULT 1000,
     start_with_windows          INTEGER NOT NULL DEFAULT 0,
-    start_minimised_to_tray     INTEGER NOT NULL DEFAULT 1,
+    start_minimised_to_tray     INTEGER NOT NULL DEFAULT 0,
     minimise_to_tray_on_close   INTEGER NOT NULL DEFAULT 1,
     history_retention_days      INTEGER NOT NULL DEFAULT 90,
     logging_enabled             INTEGER NOT NULL DEFAULT 1,

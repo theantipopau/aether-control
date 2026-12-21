@@ -84,7 +84,13 @@ public sealed partial class MainWindow : Window
 
         _ = InitializeTrayPreferencesAsync();
         _ = CheckForUpdatesAtStartupAsync();
-        _ = ShowOnboardingIfFirstRunAsync();
+
+        // The welcome guide needs a loaded XamlRoot. The constructor runs before the content is
+        // in the visual tree (XamlRoot is null there), so wait for the root's first Loaded event.
+        // Activated is a second chance if Loaded races the first layout; the method guards
+        // against opening two dialogs.
+        RootGrid.Loaded += async (_, _) => await ShowOnboardingIfFirstRunAsync();
+        Activated += async (_, _) => await ShowOnboardingIfFirstRunAsync();
 
         // Ctrl+K anywhere in the window opens the quick-jump palette. RootGrid sees every
         // bubble-up keystroke (focus is virtually always somewhere inside the window), so no
@@ -107,10 +113,10 @@ public sealed partial class MainWindow : Window
     }
 
     /// <summary>First-run welcome dialog, same fire-and-forget shape as the other startup tasks.
-    /// Skipped on minimised-to-tray launches (no visible window to parent the dialog) — the flag
-    /// stays unset so the next visible launch shows it. Best-effort: a welcome dialog must never
-    /// break launch.</summary>
+    /// A launch only hides itself after onboarding has been seen, so a visible window is always
+    /// available to parent the dialog. Best-effort: a welcome dialog must never break launch.</summary>
     private bool _paletteOpen;
+    private bool _onboardingOpen;
 
     private void OnRootGridKeyDown(object sender, Microsoft.UI.Xaml.Input.KeyRoutedEventArgs e)
     {
@@ -192,14 +198,25 @@ public sealed partial class MainWindow : Window
         try
         {
             var settings = App.Services.GetRequiredService<ISettingsService>();
-            if (settings.Current.HasSeenOnboarding || settings.Current.StartMinimisedToTray)
+            if (_onboardingOpen || settings.Current.HasSeenOnboarding)
             {
                 return;
             }
 
-            if (Content is FrameworkElement root)
+            var xamlRoot = (Content as FrameworkElement)?.XamlRoot;
+            if (xamlRoot is null)
             {
-                await Controls.OnboardingDialog.ShowAsync(root.XamlRoot, settings);
+                return; // Loaded can fire before the root is fully connected; retry next launch.
+            }
+
+            _onboardingOpen = true;
+            try
+            {
+                await Controls.OnboardingDialog.ShowAsync(xamlRoot, settings);
+            }
+            finally
+            {
+                _onboardingOpen = false;
             }
         }
         catch

@@ -275,6 +275,9 @@ which builds the installer and portable zip into a draft GitHub release.
   clamps away from 0% and always reverts to automatic/BIOS control on exit;
   memory optimisation never terminates a process; Storage Cleaner previews
   real sizes before deleting anything.
+- **The public IP lookup is opt-in.** The public IP card is off by default; Aether
+  Control contacts `api.ipify.org` only after you enable it in Settings. The local
+  monitoring API stays loopback-only.
 
 ## Reused from Matt's existing projects
 

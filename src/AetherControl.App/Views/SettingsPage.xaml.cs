@@ -16,6 +16,7 @@ public sealed partial class SettingsPage : Page
         InitializeComponent();
         ViewModel = new SettingsViewModel(
             App.Services.GetRequiredService<ISettingsService>(),
+            App.Services.GetRequiredService<IHardwareMonitorService>(),
             App.Services.GetRequiredService<AlertSettingsStore>(),
             App.Services.GetRequiredService<ThermalAuraSettingsStore>(),
             App.Services.GetRequiredService<AutostartService>(),
@@ -24,6 +25,10 @@ public sealed partial class SettingsPage : Page
             App.Services.GetRequiredService<AetherControl.Services.Processes.RtssOverlayService>(),
             App.Services.GetRequiredService<AetherControl.Services.Metrics.MetricsServerSettingsStore>(),
             App.Services.GetRequiredService<AetherControl.Services.Metrics.LocalMetricsServer>());
+
+        // Auto-save is debounced. Leaving the page must not leave a just-changed toggle
+        // unsaved, so flush the pending save before the page goes away.
+        Unloaded += async (_, _) => await ViewModel.FlushAsync();
     }
 
     // Window-size-dependent type scale — text grows/shrinks with the page width (WindowScale).

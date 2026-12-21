@@ -11,8 +11,14 @@
         <converters:StringToVisibilityConverter x:Key="StringToVisibilityConverter" />
     </Page.Resources>
 
-    <ScrollViewer x:Name="RootContent" Padding="24">
-        <StackPanel Spacing="28">
+    <Grid>
+        <Grid.RowDefinitions>
+            <RowDefinition Height="*" />
+            <RowDefinition Height="Auto" />
+        </Grid.RowDefinitions>
+
+        <ScrollViewer x:Name="RootContent" Grid.Row="0" Padding="24">
+            <StackPanel Spacing="28">
             <controls:PageHero Glyph="&#xE713;" Eyebrow="Preferences" Title="Settings"
                                Subtitle="Startup, appearance, alerts and updates. Stored locally — no account, no telemetry." />
 
@@ -73,8 +79,8 @@
                         <!-- Portrait skins only re-tint page/card/border surfaces (never accent or
                              severity) — applies instantly, including an open Portrait window. -->
                         <ComboBox Header="Portrait Mode skin" ItemsSource="{x:Bind ViewModel.PortraitSkinOptions}" SelectedIndex="{x:Bind ViewModel.PortraitSkinIndex, Mode=TwoWay}" HorizontalAlignment="Stretch" />
-                        <TextBlock Text="Takes effect on restart."
-                                   Style="{StaticResource CaptionTextStyle}" />
+                        <TextBlock Text="Aether's own controls update at once. Standard Windows controls may need a restart. Portrait skins apply at once."
+                                   Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" />
                     </StackPanel>
                 </Border>
             </StackPanel>
@@ -92,7 +98,18 @@
                         <NumberBox Header="Monitoring API port" Value="{x:Bind ViewModel.LocalApiPort, Mode=TwoWay}" SpinButtonPlacementMode="Inline" Minimum="1024" Maximum="65535" />
                         <TextBlock Text="{x:Bind ViewModel.LocalApiStatusText, Mode=OneWay}" Style="{StaticResource CaptionTextStyle}"
                                    IsTextSelectionEnabled="True" AutomationProperties.LiveSetting="Polite" />
-                        <TextBlock Text="Read-only and loopback only. Prometheus scrapers use /metrics; dashboards and scripts use /api/v1/snapshot on 127.0.0.1 with the port above. Nothing leaves this PC. Applies on Save."
+                        <TextBlock Text="Read-only and loopback only. Prometheus scrapers use /metrics; dashboards and scripts use /api/v1/snapshot on 127.0.0.1 with the port above. Nothing leaves this PC. Applies immediately."
+                                   Style="{StaticResource SecondaryTextStyle}" TextWrapping="Wrap" />
+                    </StackPanel>
+                </Border>
+            </StackPanel>
+
+            <StackPanel Spacing="12">
+                <controls:SectionHeader Label="Network" />
+                <Border Style="{StaticResource CardBorderStyle}">
+                    <StackPanel Spacing="8">
+                        <ToggleSwitch Header="Show my public IP address" IsOn="{x:Bind ViewModel.ShowPublicIp, Mode=TwoWay}" />
+                        <TextBlock Text="When on, Aether Control asks api.ipify.org for your public IP every 5 minutes. Off by default. The address stays on this PC; the local monitoring API returns it only while this is on."
                                    Style="{StaticResource SecondaryTextStyle}" TextWrapping="Wrap" />
                     </StackPanel>
                 </Border>
@@ -116,7 +133,7 @@
                         <ToggleSwitch Header="Show board temperature and fan speeds in the RTSS overlay"
                                       IsOn="{x:Bind ViewModel.RtssOverlayEnabled, Mode=TwoWay}" />
                         <TextBlock Style="{StaticResource SecondaryTextStyle}" TextWrapping="Wrap"
-                                   Text="Adds one line to RivaTuner Statistics Server's on-screen display — the motherboard readings Adrenalin and RTSS can't see. Needs RTSS running; CPU and GPU stay with your existing overlay. Applies on Save." />
+                                   Text="Adds one line to RivaTuner Statistics Server's on-screen display — the motherboard readings Adrenalin and RTSS can't see. Needs RTSS running; CPU and GPU stay with your existing overlay. Applies immediately." />
                     </StackPanel>
                 </Border>
             </StackPanel>
@@ -179,11 +196,25 @@
                 </Border>
             </StackPanel>
             </controls:FlowPanel>
-
-            <StackPanel Orientation="Horizontal" Spacing="12">
-                <Button Content="Save" Command="{x:Bind ViewModel.SaveCommand}" Style="{StaticResource AccentButtonStyle}" />
-                <TextBlock Text="{x:Bind ViewModel.StatusMessage, Mode=OneWay}" Foreground="{StaticResource AetherAccentBrush}" VerticalAlignment="Center" />
             </StackPanel>
-        </StackPanel>
-    </ScrollViewer>
+        </ScrollViewer>
+
+        <Border Grid.Row="1" BorderBrush="{StaticResource BorderSubtleBrush}" BorderThickness="0,1,0,0"
+                Padding="24,12">
+            <Grid ColumnSpacing="16">
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="*" />
+                    <ColumnDefinition Width="Auto" />
+                </Grid.ColumnDefinitions>
+                <TextBlock Text="{x:Bind ViewModel.StatusMessage, Mode=OneWay}"
+                           Style="{StaticResource SecondaryTextStyle}"
+                           VerticalAlignment="Center"
+                           TextWrapping="Wrap"
+                           AutomationProperties.LiveSetting="Polite" />
+                <TextBlock Grid.Column="1" Text="Changes save automatically"
+                           Style="{StaticResource CaptionTextStyle}"
+                           VerticalAlignment="Center" />
+            </Grid>
+        </Border>
+    </Grid>
 </Page>

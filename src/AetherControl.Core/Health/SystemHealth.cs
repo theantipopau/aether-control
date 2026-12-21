@@ -47,7 +47,9 @@ public static class SystemHealth
         var title = level switch
         {
             HealthLevel.Critical => "Running hot",
-            HealthLevel.Warning => "Under load",
+            // "Under load" described the workload, not the temperature, yet it was the warning
+            // headline at 75 °C. Name the thermal state instead.
+            HealthLevel.Warning => "Warm",
             // A clean verdict over stale board data would read as fully healthy; so would "all readings"
             // when a sensor never reported. Say exactly which half is known.
             _ => motherboardStale ? "Normal · board sensors stale"

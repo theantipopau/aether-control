@@ -15,6 +15,10 @@ internal static class UnhandledExceptionLog
     private static readonly string LogPath = Path.Combine(
         Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Aether Control", "unhandled-exceptions.log");
 
+    /// <summary>Full path shown in the startup error dialog, so the user can attach the file
+    /// to a bug report without hunting through %APPDATA%.</summary>
+    public static string FilePath => LogPath;
+
     public static void Write(Exception? exception, string message)
     {
         try

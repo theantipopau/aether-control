@@ -160,7 +160,9 @@ public sealed class AppSettings
     public AccentColor Accent { get; set; } = AccentColor.Cyan;
     public int DashboardRefreshMs { get; set; } = 1000;
     public bool StartWithWindows { get; set; }
-    public bool StartMinimisedToTray { get; set; } = true;
+    /// <summary>Off by default. A first launch must show the window so onboarding is visible;
+    /// the old default hid a fresh install behind a tray icon.</summary>
+    public bool StartMinimisedToTray { get; set; }
     public bool MinimiseToTrayOnClose { get; set; } = true;
     public int HistoryRetentionDays { get; set; } = 90;
     public bool LoggingEnabled { get; set; } = true;
@@ -173,4 +175,8 @@ public sealed class AppSettings
     public string PortraitSkin { get; set; } = "Default";
     /// <summary>Send board temperatures and fan RPM to the RTSS on-screen display. Opt-in.</summary>
     public bool RtssOverlayEnabled { get; set; }
+
+    /// <summary>Ask a public service for the machine's public IP. Opt-in and off by default:
+    /// it is the only reading that leaves the PC and no sensor needs it.</summary>
+    public bool ShowPublicIp { get; set; }
 }
