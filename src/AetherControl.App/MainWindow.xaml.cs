@@ -43,6 +43,7 @@ public sealed partial class MainWindow : Window
     public IRelayCommand OpenFirmwareCommand { get; }
     public IRelayCommand OpenSettingsCommand { get; }
     public IRelayCommand ResetFansCommand { get; }
+    public IRelayCommand<string> StartFanCurveCommand { get; }
     public IRelayCommand ExitCommand { get; }
 
     public MainWindow()
@@ -60,6 +61,7 @@ public sealed partial class MainWindow : Window
         // back to BIOS — via the controller's Stop (a raw service reset would be re-driven next tick).
         ResetFansCommand = new RelayCommand(() =>
             App.Services.GetRequiredService<AetherControl.Services.Optimisation.FanCurveController>().Stop());
+        StartFanCurveCommand = new RelayCommand<string>(StartFanCurve);
         ExitCommand = new RelayCommand(() => { _exitRequested = true; Close(); });
 
         ExtendsContentIntoTitleBar = true;
@@ -177,6 +179,14 @@ public sealed partial class MainWindow : Window
                     () => { if (RunOptimisationCommand.CanExecute(null)) RunOptimisationCommand.Execute(null); }),
                 new(new("fans", "Reset all fans to BIOS control", "Stops curves and manual control", "cooling fan curve stop"),
                     fanCurves.Stop),
+                new(new("fans-silent", "Fan curve: Silent", "Quietest preset, on every fan", "cooling quiet preset"),
+                    () => StartFanCurve("Silent")),
+                new(new("fans-balanced", "Fan curve: Balanced", "Everyday preset, on every fan", "cooling normal preset"),
+                    () => StartFanCurve("Balanced")),
+                new(new("fans-performance", "Fan curve: Performance", "Coolest preset, on every fan", "cooling loud turbo preset"),
+                    () => StartFanCurve("Performance")),
+                new(new("fans-custom", "Fan curve: Custom", "Your own curve from the Performance page", "cooling preset"),
+                    () => StartFanCurve("Custom")),
                 new(new("welcome", "Show welcome guide", "First-run introduction", "help onboarding about"),
                     () => { if (root is not null) _ = Controls.OnboardingDialog.ShowAsync(root, settings); }),
             };
@@ -224,6 +234,18 @@ public sealed partial class MainWindow : Window
             // Best-effort; the dialog is re-openable from Settings → About.
         }
     }
+
+    /// <summary>Tray and Ctrl+K preset switch. Follows whichever temperature source was used last.</summary>
+    private static void StartFanCurve(string? name)
+    {
+        var settings = App.Services.GetRequiredService<AetherControl.Services.Optimisation.FanCurveSettingsStore>();
+        if (settings.Curves.FirstOrDefault(c => c.Name == name) is { } curve)
+        {
+            App.Services.GetRequiredService<AetherControl.Services.Optimisation.FanCurveController>().Start(curve, settings.Source);
+        }
+    }
+
+    internal void ApplyTrayPreferences(IReadOnlyList<TrayMetricPreference> preferences) => _trayPreferences = preferences;
 
     private async Task InitializeTrayPreferencesAsync()
     {
@@ -493,7 +515,16 @@ public sealed partial class MainWindow : Window
         _portraitWindow.Activate();
     }
 
-    private void ShowAndActivate() => Activate();
+    internal void ShowAndActivate()
+    {
+        AppWindow.Show(); // hidden in the tray
+        if (AppWindow.Presenter is Microsoft.UI.Windowing.OverlappedPresenter { State: Microsoft.UI.Windowing.OverlappedPresenterState.Minimized } presenter)
+        {
+            presenter.Restore();
+        }
+
+        Activate();
+    }
 
     /// <summary>Toast click-through target: foregrounds the window and navigates to the page the
     /// toast deep-links (temperature alerts → dashboard, test notification → settings). A no-op
@@ -540,7 +571,14 @@ public sealed partial class MainWindow : Window
         TrayIcon.Dispose();
 
         hardwareMonitor.Dispose();
-        Microsoft.Windows.AppNotifications.AppNotificationManager.Default.Unregister();
+        try
+        {
+            Microsoft.Windows.AppNotifications.AppNotificationManager.Default.Unregister();
+        }
+        catch
+        {
+            // Never registered; nothing may stop the exit below.
+        }
 
         Microsoft.UI.Xaml.Application.Current.Exit();
     }

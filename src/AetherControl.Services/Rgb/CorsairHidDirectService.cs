@@ -189,10 +189,12 @@ public sealed class CorsairHidDirectService
             catch (Exception ex)
             {
                 _logger.LogWarning(ex, "Attempt {Attempt} failed writing colour to {Device} (PID 0x{Pid:X4})", attempt, device.Name, device.ProductId);
-                if (attempt < WriteMaxAttempts)
+                if (attempt == WriteMaxAttempts)
                 {
-                    await Task.Delay(WriteRetryDelayMs);
+                    throw; // the page reports the failure; it used to say "Sent" after three failed writes
                 }
+
+                await Task.Delay(WriteRetryDelayMs);
             }
         }
     }

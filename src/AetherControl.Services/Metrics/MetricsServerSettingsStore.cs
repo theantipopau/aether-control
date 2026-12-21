@@ -1,4 +1,4 @@
-using System.Text.Json;
+using AetherControl.Services.Infrastructure;
 
 namespace AetherControl.Services.Metrics;
 
@@ -17,55 +17,23 @@ public sealed class MetricsServerSettings
 /// </summary>
 public sealed class MetricsServerSettingsStore
 {
-    private readonly string _path;
-    private MetricsServerSettings _settings;
+    private readonly string _path = JsonFile.InAppData("metrics-server-settings.json");
 
     public MetricsServerSettingsStore()
     {
-        var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Aether Control");
-        Directory.CreateDirectory(dir);
-        _path = Path.Combine(dir, "metrics-server-settings.json");
-        _settings = Load();
+        Current = JsonFile.Load<MetricsServerSettings>(_path) ?? new MetricsServerSettings();
+        if (Current.Port is < 1024 or > 65535)
+        {
+            // Keep the saved switch even if an old/hand-edited file has a bad port.
+            Current.Port = LocalMetricsServer.DefaultPort;
+        }
     }
 
-    public MetricsServerSettings Current => _settings;
+    public MetricsServerSettings Current { get; private set; }
 
     public void Save(MetricsServerSettings settings)
     {
-        _settings = settings;
-        try
-        {
-            File.WriteAllText(_path, JsonSerializer.Serialize(settings));
-        }
-        catch
-        {
-            // Non-critical — the listener still applies for this session.
-        }
-    }
-
-    private MetricsServerSettings Load()
-    {
-        try
-        {
-            if (File.Exists(_path))
-            {
-                var json = File.ReadAllText(_path);
-                var loaded = JsonSerializer.Deserialize<MetricsServerSettings>(json);
-                if (loaded is not null)
-                {
-                    // Keep the saved switch even if an old/hand-edited file has a bad port.
-                    loaded.Port = loaded.Port is >= 1024 and <= 65535
-                        ? loaded.Port
-                        : LocalMetricsServer.DefaultPort;
-                    return loaded;
-                }
-            }
-        }
-        catch
-        {
-            // Corrupt or unreadable — defaults rather than crash the app over this.
-        }
-
-        return new MetricsServerSettings();
+        Current = settings;
+        JsonFile.Save(_path, settings);
     }
 }

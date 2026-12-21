@@ -1,4 +1,4 @@
-using System.Text.Json;
+using AetherControl.Services.Infrastructure;
 
 namespace AetherControl.Services.Hardware;
 
@@ -16,47 +16,15 @@ public sealed class ThermalAuraSettings
 /// </summary>
 public sealed class ThermalAuraSettingsStore
 {
-    private readonly string _path;
-    private ThermalAuraSettings _settings;
+    private readonly string _path = JsonFile.InAppData("thermal-aura-settings.json");
 
-    public ThermalAuraSettingsStore()
-    {
-        var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Aether Control");
-        Directory.CreateDirectory(dir);
-        _path = Path.Combine(dir, "thermal-aura-settings.json");
-        _settings = Load();
-    }
+    public ThermalAuraSettingsStore() => Current = JsonFile.Load<ThermalAuraSettings>(_path) ?? new ThermalAuraSettings();
 
-    public ThermalAuraSettings Current => _settings;
+    public ThermalAuraSettings Current { get; private set; }
 
     public void Save(ThermalAuraSettings settings)
     {
-        _settings = settings;
-        try
-        {
-            File.WriteAllText(_path, JsonSerializer.Serialize(settings));
-        }
-        catch
-        {
-            // Non-critical — settings just won't persist this session.
-        }
-    }
-
-    private ThermalAuraSettings Load()
-    {
-        try
-        {
-            if (File.Exists(_path))
-            {
-                var json = File.ReadAllText(_path);
-                return JsonSerializer.Deserialize<ThermalAuraSettings>(json) ?? new ThermalAuraSettings();
-            }
-        }
-        catch
-        {
-            // Corrupt or unreadable — start with defaults rather than crash the app over this.
-        }
-
-        return new ThermalAuraSettings();
+        Current = settings;
+        JsonFile.Save(_path, settings);
     }
 }

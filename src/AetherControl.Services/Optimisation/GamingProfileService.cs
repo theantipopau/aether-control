@@ -16,10 +16,13 @@ namespace AetherControl.Services.Optimisation;
 /// </summary>
 public sealed class GamingProfileService(ILogger<GamingProfileService> logger)
 {
+    private const string GameModeValue = "AutoGameModeEnabled";
     private const string GameBarKey = @"Software\Microsoft\GameBar";
     private static readonly Guid HighPerformancePlan = new("8c5e7fda-e8bf-4a96-9a85-a6e23a8c635c");
 
     private Guid? _previousPowerPlan;
+    private object? _previousGameMode; // null: the value didn't exist (Windows' default)
+    private bool _applied;
     private int? _boostedProcessId;
     private ProcessPriorityClass? _previousPriority;
 
@@ -27,9 +30,18 @@ public sealed class GamingProfileService(ILogger<GamingProfileService> logger)
     {
         try
         {
-            SetGameModeRegistryValue(enabled: true);
-            _previousPowerPlan = GetActivePowerPlan();
+            // Already applied (switched on by hand, then a tracked game launched): re-reading the
+            // "previous" state now would record our own High Performance plan as the one to restore.
+            if (!_applied)
+            {
+                _previousPowerPlan = GetActivePowerPlan();
+                _previousGameMode = Registry.GetValue($@"HKEY_CURRENT_USER\{GameBarKey}", GameModeValue, null);
+                _applied = true;
+            }
+
+            SetGameMode(1);
             SetActivePowerPlan(HighPerformancePlan);
+            RestoreForegroundProcessPriority();
             BoostForegroundProcess();
             return true;
         }
@@ -44,7 +56,13 @@ public sealed class GamingProfileService(ILogger<GamingProfileService> logger)
     {
         try
         {
-            SetGameModeRegistryValue(enabled: false);
+            if (!_applied)
+            {
+                return true; // nothing of ours to undo
+            }
+
+            // Back to what it was, not "off": reverting used to leave Windows Game Mode disabled.
+            SetGameMode(_previousGameMode);
             if (_previousPowerPlan is { } previousPlan)
             {
                 SetActivePowerPlan(previousPlan);
@@ -52,6 +70,7 @@ public sealed class GamingProfileService(ILogger<GamingProfileService> logger)
             }
 
             RestoreForegroundProcessPriority();
+            _applied = false;
             return true;
         }
         catch (Exception ex) when (ex is Win32Exception or InvalidOperationException)
@@ -61,10 +80,17 @@ public sealed class GamingProfileService(ILogger<GamingProfileService> logger)
         }
     }
 
-    private static void SetGameModeRegistryValue(bool enabled)
+    private static void SetGameMode(object? value)
     {
         using var key = Registry.CurrentUser.CreateSubKey(GameBarKey, writable: true);
-        key.SetValue("AutoGameModeEnabled", enabled ? 1 : 0, RegistryValueKind.DWord);
+        if (value is null)
+        {
+            key.DeleteValue(GameModeValue, throwOnMissingValue: false);
+        }
+        else
+        {
+            key.SetValue(GameModeValue, value, RegistryValueKind.DWord);
+        }
     }
 
     private void BoostForegroundProcess()

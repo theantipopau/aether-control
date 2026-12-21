@@ -1,7 +1,7 @@
 using System.Diagnostics;
-using System.Text.Json;
 using AetherControl.Core.Interfaces;
 using AetherControl.Core.Models;
+using AetherControl.Services.Infrastructure;
 using Microsoft.Extensions.Logging;
 
 namespace AetherControl.Services.Optimisation;
@@ -19,53 +19,59 @@ public sealed class GameProfileService : IGameProfileService
     private readonly IOptimisationService _optimisationService;
     private readonly ILogger<GameProfileService> _logger;
     private readonly string _path;
+    private readonly object _lock = new(); // the UI edits the list while the scan timer reads it
     private readonly List<GameProfile> _profiles;
     private readonly HashSet<string> _runningProfileIds = [];
     private Timer? _timer;
 
     public event EventHandler? ProfilesChanged;
 
-    public GameProfileService(IOptimisationService optimisationService, ILogger<GameProfileService> logger)
+    public GameProfileService(IOptimisationService optimisationService, ILogger<GameProfileService> logger, string? path = null)
     {
         _optimisationService = optimisationService;
         _logger = logger;
-
-        var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Aether Control");
-        Directory.CreateDirectory(dir);
-        _path = Path.Combine(dir, "game-profiles.json");
-        _profiles = Load();
+        _path = path ?? JsonFile.InAppData("game-profiles.json");
+        _profiles = JsonFile.Load<List<GameProfile>>(_path) ?? [];
     }
 
     public void Start() => _timer ??= new Timer(_ => SafeScan(), null, TimeSpan.Zero, ScanInterval);
 
-    public IReadOnlyList<GameProfile> GetProfiles() => _profiles;
-
-    public async Task AddProfileAsync(string name, string executableName, CancellationToken ct = default)
+    public IReadOnlyList<GameProfile> GetProfiles()
     {
-        _profiles.Add(new GameProfile { Name = name, ExecutableName = NormalizeExecutableName(executableName) });
-        await SaveAsync(ct);
-        ProfilesChanged?.Invoke(this, EventArgs.Empty);
-    }
-
-    public async Task RemoveProfileAsync(string id, CancellationToken ct = default)
-    {
-        _profiles.RemoveAll(p => p.Id == id);
-        _runningProfileIds.Remove(id);
-        await SaveAsync(ct);
-        ProfilesChanged?.Invoke(this, EventArgs.Empty);
-    }
-
-    public async Task SetEnabledAsync(string id, bool enabled, CancellationToken ct = default)
-    {
-        var profile = _profiles.FirstOrDefault(p => p.Id == id);
-        if (profile is null)
+        lock (_lock)
         {
-            return;
+            return [.. _profiles];
+        }
+    }
+
+    public Task AddProfileAsync(string name, string executableName, CancellationToken ct = default) =>
+        Edit(() => _profiles.Add(new GameProfile { Name = name, ExecutableName = NormalizeExecutableName(executableName) }));
+
+    public Task RemoveProfileAsync(string id, CancellationToken ct = default) =>
+        Edit(() => _profiles.RemoveAll(p => p.Id == id));
+
+    public Task SetEnabledAsync(string id, bool enabled, CancellationToken ct = default) =>
+        Edit(() =>
+        {
+            if (_profiles.FirstOrDefault(p => p.Id == id) is { } profile)
+            {
+                profile.IsEnabled = enabled;
+            }
+        });
+
+    private Task Edit(Action change)
+    {
+        lock (_lock)
+        {
+            change();
+            if (!JsonFile.Save(_path, _profiles))
+            {
+                _logger.LogWarning("Failed to save game profiles to {Path}", _path);
+            }
         }
 
-        profile.IsEnabled = enabled;
-        await SaveAsync(ct);
         ProfilesChanged?.Invoke(this, EventArgs.Empty);
+        return Task.CompletedTask;
     }
 
     private void SafeScan()
@@ -82,10 +88,13 @@ public sealed class GameProfileService : IGameProfileService
 
     private void Scan()
     {
-        var enabledProfiles = _profiles.Where(p => p.IsEnabled && !string.IsNullOrWhiteSpace(p.ExecutableName)).ToList();
-        if (enabledProfiles.Count == 0)
+        lock (_lock)
         {
-            return;
+            // Nothing to look for and nothing to revert: skip the process walk.
+            if (_runningProfileIds.Count == 0 && !_profiles.Any(IsTracked))
+            {
+                return;
+            }
         }
 
         var runningNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -104,14 +113,26 @@ public sealed class GameProfileService : IGameProfileService
             }
         }
 
+        Apply(runningNames);
+    }
+
+    private static bool IsTracked(GameProfile profile) => profile.IsEnabled && !string.IsNullOrWhiteSpace(profile.ExecutableName);
+
+    /// <summary>Compares the running processes with the tracked games and switches the gaming profile.
+    /// Disabling or removing a game's entry while it runs counts as that game closing: the scan used
+    /// to stop once no entry was enabled, which left High Performance mode on for good.</summary>
+    internal void Apply(IReadOnlySet<string> runningNames)
+    {
         var nowRunning = new HashSet<string>();
-        foreach (var profile in enabledProfiles)
+        lock (_lock)
         {
-            var isRunning = runningNames.Contains(profile.ExecutableName);
-            profile.IsRunning = isRunning;
-            if (isRunning)
+            foreach (var profile in _profiles)
             {
-                nowRunning.Add(profile.Id);
+                profile.IsRunning = IsTracked(profile) && runningNames.Contains(profile.ExecutableName);
+                if (profile.IsRunning)
+                {
+                    nowRunning.Add(profile.Id);
+                }
             }
         }
 
@@ -151,35 +172,14 @@ public sealed class GameProfileService : IGameProfileService
         return trimmed.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? trimmed[..^4] : trimmed;
     }
 
-    private List<GameProfile> Load()
+    public void Dispose()
     {
-        try
+        _timer?.Dispose();
+        if (_optimisationService.IsGamingProfileActive)
         {
-            if (File.Exists(_path))
-            {
-                var json = File.ReadAllText(_path);
-                return JsonSerializer.Deserialize<List<GameProfile>>(json) ?? [];
-            }
-        }
-        catch
-        {
-            // Corrupt or unreadable — start fresh rather than crash the app over this.
-        }
-
-        return [];
-    }
-
-    private async Task SaveAsync(CancellationToken ct)
-    {
-        try
-        {
-            await File.WriteAllTextAsync(_path, JsonSerializer.Serialize(_profiles), ct);
-        }
-        catch (Exception ex)
-        {
-            _logger.LogWarning(ex, "Failed to save game profiles");
+            // The settings to go back to are only known to this process, so closing the app
+            // without reverting would leave the power plan and Game Mode changed for good.
+            _ = _optimisationService.ApplyGamingProfileAsync(false);
         }
     }
-
-    public void Dispose() => _timer?.Dispose();
 }

@@ -1,14 +1,44 @@
+using AetherControl.Core.Models;
+
 namespace AetherControl.Core.Fans;
 
 /// <summary>One temperature → fan-percent knot on a curve. Percents are 0–100; temperatures °C.</summary>
 public sealed record FanCurvePoint(double TemperatureC, int Percent);
 
-/// <summary>Which sensor drives a running curve. Both are read from the same snapshot; the
-/// controller never mixes them, so the readout can always name the source it used.</summary>
+/// <summary>Which sensor drives a running curve. All are read from the same snapshot, and the
+/// readout names the source the controller used.</summary>
 public enum FanCurveSource
 {
     Cpu,
-    Gpu
+    Gpu,
+    /// <summary>Whichever of CPU and GPU is hotter right now. Case fans cool both, and a curve that
+    /// follows only one of them ignores the other during the loads it doesn't suit.</summary>
+    Hottest
+}
+
+public static class FanCurveSources
+{
+    /// <summary>The temperature a source reads from this snapshot, or 0 when it has no reading.
+    /// With <see cref="FanCurveSource.Hottest"/> a missing sensor leaves the other one in charge.</summary>
+    public static double Read(this FanCurveSource source, HardwareSnapshot snapshot)
+    {
+        double cpu = Valid(snapshot.Cpu.TemperatureCelsius), gpu = Valid(snapshot.Gpu.TemperatureCelsius);
+        return source switch
+        {
+            FanCurveSource.Gpu => gpu,
+            FanCurveSource.Hottest => Math.Max(cpu, gpu),
+            _ => cpu
+        };
+    }
+
+    public static string Label(this FanCurveSource source) => source switch
+    {
+        FanCurveSource.Gpu => "GPU",
+        FanCurveSource.Hottest => "hottest of CPU and GPU",
+        _ => "CPU"
+    };
+
+    private static double Valid(double value) => double.IsFinite(value) && value > 0 ? value : 0;
 }
 
 /// <summary>
@@ -119,18 +149,24 @@ public static class FanCurvePresets
         new FanCurvePoint(65, 80),
         new FanCurvePoint(75, 100)
     ]);
+
+    public static IReadOnlyList<FanCurve> All { get; } = [Silent, Balanced, Performance];
 }
 
 /// <summary>
 /// The anti-hunting gate for a future control loop: a temperature oscillating a fraction of a
 /// degree around a knot boundary would otherwise flip the target by a point or two every poll and
 /// chatter the Super I/O control. Only writes that move the channel by a meaningful step go
-/// through; anything smaller waits for the temperature to actually go somewhere.
+/// through; anything smaller waits for the temperature to actually go somewhere. The curve's own
+/// lowest and highest percent always go through: gating them too left a fan at 96% that never
+/// reached the 100% the curve asked for, and one at 23% that never settled on its 20% floor.
 /// </summary>
 public static class FanCurveApplication
 {
     public const int MinPercentStep = 5;
 
-    public static bool ShouldApply(int targetPercent, int lastAppliedPercent) =>
-        Math.Abs(targetPercent - lastAppliedPercent) >= MinPercentStep;
+    public static bool ShouldApply(int targetPercent, int lastAppliedPercent, int curveMin = 0, int curveMax = 100) =>
+        targetPercent != lastAppliedPercent
+        && (targetPercent <= curveMin || targetPercent >= curveMax
+            || Math.Abs(targetPercent - lastAppliedPercent) >= MinPercentStep);
 }

@@ -1,7 +1,6 @@
 using System.Collections.Concurrent;
 using System.Net.Sockets;
 using AetherControl.Core.Enums;
-using AetherControl.Core.Interfaces;
 using AetherControl.Core.Models;
 using Microsoft.Extensions.Logging;
 
@@ -14,9 +13,10 @@ namespace AetherControl.Services.Rgb;
 /// protocol. ASUS Aura Sync is detected and can be launched, but per the
 /// spec its proprietary control surface is never reimplemented here.
 /// </summary>
-public sealed class OpenRgbService(ILogger<OpenRgbService> logger) : IRgbService
+public sealed class OpenRgbService(ILogger<OpenRgbService> logger)
 {
     private readonly ConcurrentDictionary<string, (uint DeviceId, OpenRgbController Controller)> _devices = new();
+    private int _brightness = 100;
 
     public async Task<IReadOnlyList<RgbDeviceInfo>> DiscoverDevicesAsync(CancellationToken ct = default)
     {
@@ -61,19 +61,14 @@ public sealed class OpenRgbService(ILogger<OpenRgbService> logger) : IRgbService
             return;
         }
 
+        byte Scale(byte channel) => (byte)(channel * _brightness / 100);
         await using var client = new OpenRgbClient();
         await client.ConnectAsync(ct).ConfigureAwait(false);
-        await client.SetSolidColorAsync(entry.DeviceId, entry.Controller.LedCount, r, g, b, ct).ConfigureAwait(false);
+        await client.SetSolidColorAsync(entry.DeviceId, entry.Controller.LedCount, Scale(r), Scale(g), Scale(b), ct).ConfigureAwait(false);
     }
 
-    public async Task SetBrightnessAsync(string deviceId, int percent, CancellationToken ct = default)
-    {
-        // OpenRGB's protocol has no standalone brightness channel; brightness is expressed by
-        // scaling the RGB values themselves, so this dims relative to full white.
-        var scale = Math.Clamp(percent, 0, 100) / 100.0;
-        var value = (byte)Math.Round(255 * scale);
-        await SetColorAsync(deviceId, value, value, value, ct).ConfigureAwait(false);
-    }
+    // OpenRGB's protocol has no standalone brightness channel, so the colour itself is scaled.
+    public void SetBrightness(int percent) => _brightness = Math.Clamp(percent, 0, 100);
 
     public async Task SetEffectAsync(string deviceId, string effectName, CancellationToken ct = default)
     {
@@ -93,9 +88,6 @@ public sealed class OpenRgbService(ILogger<OpenRgbService> logger) : IRgbService
         await client.ConnectAsync(ct).ConfigureAwait(false);
         await client.SetModeAsync(entry.DeviceId, mode, ct).ConfigureAwait(false);
     }
-
-    // OpenRGB devices report CanSaveToDevice = false, so the UI never offers this.
-    public Task SaveToDeviceAsync(string deviceId, CancellationToken ct = default) => Task.CompletedTask;
 
     public bool IsAuraSyncInstalled() => AuraSyncDetectionService.IsInstalled();
 

@@ -15,6 +15,7 @@ public sealed partial class OptimisationViewModel : ObservableObject, IDisposabl
     private readonly IOptimisationService _optimisationService;
     private readonly IFanControlService _fanControlService;
     private readonly FanCurveController _fanCurveController;
+    private readonly FanCurveSettingsStore _fanCurveSettings;
     private readonly FanLabelStore _fanLabelStore;
     private readonly IGameProfileService _gameProfileService;
     private readonly IHardwareMonitorService _hardwareMonitor;
@@ -64,6 +65,7 @@ public sealed partial class OptimisationViewModel : ObservableObject, IDisposabl
         IOptimisationService optimisationService,
         IFanControlService fanControlService,
         FanCurveController fanCurveController,
+        FanCurveSettingsStore fanCurveSettings,
         FanLabelStore fanLabelStore,
         IGameProfileService gameProfileService,
         IHardwareMonitorService hardwareMonitor)
@@ -71,6 +73,9 @@ public sealed partial class OptimisationViewModel : ObservableObject, IDisposabl
         _optimisationService = optimisationService;
         _fanControlService = fanControlService;
         _fanCurveController = fanCurveController;
+        _fanCurveSettings = fanCurveSettings;
+        AvailableFanCurves = fanCurveSettings.Curves;
+        GamingProfileEnabled = optimisationService.IsGamingProfileActive;
         _fanLabelStore = fanLabelStore;
         _gameProfileService = gameProfileService;
         _hardwareMonitor = hardwareMonitor;
@@ -90,8 +95,9 @@ public sealed partial class OptimisationViewModel : ObservableObject, IDisposabl
                 .Select((curve, index) => (curve, index))
                 .FirstOrDefault(pair => pair.curve.Name == ActiveCurveName);
             SelectedCurvePresetIndex = match.curve is not null ? match.index : 1;
-            SelectedCurveSourceIndex = _fanCurveController.ActiveSource == FanCurveSource.Gpu ? 1 : 0;
         }
+
+        SelectedCurveSourceIndex = (int)_fanCurveSettings.Source;
 
         GameProfiles = _gameProfileService.GetProfiles();
         _gameProfileService.ProfilesChanged += OnGameProfilesChanged;
@@ -126,12 +132,10 @@ public sealed partial class OptimisationViewModel : ObservableObject, IDisposabl
         var active = _fanCurveController.ActiveCurve;
         ActiveCurveName = active?.Name;
         var source = _fanCurveController.ActiveSource;
-        CurveTemperatureC = source == FanCurveSource.Gpu
-            ? snapshot.Gpu.TemperatureCelsius
-            : snapshot.Cpu.TemperatureCelsius;
+        CurveTemperatureC = source.Read(snapshot);
         if (active is not null)
         {
-            var sourceLabel = source == FanCurveSource.Gpu ? "GPU" : "CPU";
+            var sourceLabel = source.Label();
             if (CurveTemperatureC > 0)
             {
                 CurveTargetPercent = active.Evaluate(CurveTemperatureC);
@@ -139,9 +143,11 @@ public sealed partial class OptimisationViewModel : ObservableObject, IDisposabl
             }
             else
             {
-                // The controller skips the tick and the fans keep their last output. Keeping the
+                // The fans keep their last output at first, then go back to the BIOS. Keeping the
                 // old "wants N% at X °C" line would present a stale temperature as current.
-                CurveStatusMessage = $"Curve \"{active.Name}\" is waiting for a {sourceLabel} temperature reading.";
+                CurveStatusMessage = _fanCurveController.IsFailsafeActive
+                    ? $"No {sourceLabel} temperature reading. Fans are on BIOS control until it returns."
+                    : $"Curve \"{active.Name}\" is waiting for a {sourceLabel} temperature reading.";
             }
         }
 
@@ -196,7 +202,8 @@ public sealed partial class OptimisationViewModel : ObservableObject, IDisposabl
         IsRunning = true;
         try
         {
-            var result = await _optimisationService.RunAsync(task.Id, CreateRestorePoint);
+            // Off the UI thread: a restore point plus the settle delay froze the window for seconds.
+            var result = await Task.Run(() => _optimisationService.RunAsync(task.Id, CreateRestorePoint));
             StatusMessage = result.Message;
             if (result.ProcessesScanned is not null)
             {
@@ -212,7 +219,15 @@ public sealed partial class OptimisationViewModel : ObservableObject, IDisposabl
     [RelayCommand]
     private async Task ToggleStartupEntryAsync(StartupEntry entry)
     {
-        await _optimisationService.SetStartupEntryEnabledAsync(entry, !entry.IsEnabled);
+        try
+        {
+            await _optimisationService.SetStartupEntryEnabledAsync(entry, !entry.IsEnabled);
+        }
+        catch (Exception ex)
+        {
+            StatusMessage = $"Couldn't change {entry.Name}: {ex.Message}";
+        }
+
         await LoadStartupEntriesAsync();
     }
 
@@ -264,6 +279,32 @@ public sealed partial class OptimisationViewModel : ObservableObject, IDisposabl
         }
 
         _fanControlService.SetPercent(channelId, percent);
+        if (FanChannels.FirstOrDefault(c => c.Id == channelId) is { } channel)
+        {
+            channel.CurrentPercent = percent; // what the slider's next change is compared with
+        }
+    }
+
+    public FanCurve CustomCurve => _fanCurveSettings.Custom;
+
+    /// <summary>Saves the edited curve and selects it. If it is the one running, the new version
+    /// takes over at once.</summary>
+    public void SaveCustomCurve(IReadOnlyList<FanCurvePoint> points)
+    {
+        _fanCurveSettings.SaveCustom(points);
+        AvailableFanCurves = _fanCurveSettings.Curves;
+        // A new ItemsSource clears the ComboBox selection, so select again after it.
+        SelectedCurvePresetIndex = -1;
+        SelectedCurvePresetIndex = AvailableFanCurves.Count - 1;
+        if (ActiveCurveName == FanCurveSettingsStore.CustomName)
+        {
+            _fanCurveController.Start(CustomCurve, _fanCurveController.ActiveSource);
+            CurveStatusMessage = "Custom curve updated.";
+        }
+        else
+        {
+            CurveStatusMessage = "Custom curve saved. Press Apply curve to use it.";
+        }
     }
 
     [RelayCommand]
@@ -315,7 +356,7 @@ public sealed partial class OptimisationViewModel : ObservableObject, IDisposabl
 
         try
         {
-            _fanCurveController.Start(preset, SelectedCurveSourceIndex == 1 ? FanCurveSource.Gpu : FanCurveSource.Cpu);
+            _fanCurveController.Start(preset, (FanCurveSource)Math.Clamp(SelectedCurveSourceIndex, 0, CurveSourceOptions.Count - 1));
         }
         catch (Exception ex)
         {
@@ -350,16 +391,11 @@ public sealed partial class OptimisationViewModel : ObservableObject, IDisposabl
     /// driving — bound to their IsEnabled so there is no inverse-bool converter to maintain.</summary>
     public bool IsManualFanControlEnabled => !IsCurveActive;
 
-    public IReadOnlyList<FanCurve> AvailableFanCurves { get; } =
-    [
-        FanCurvePresets.Silent,
-        FanCurvePresets.Balanced,
-        FanCurvePresets.Performance
-    ];
+    /// <summary>The presets, then the user's own curve.</summary>
+    [ObservableProperty] private IReadOnlyList<FanCurve> availableFanCurves = [];
 
-    /// <summary>Temperature sources the curve can follow. Both come from the same published
-    /// snapshot; the controller never averages them.</summary>
-    public IReadOnlyList<string> CurveSourceOptions { get; } = ["CPU package", "GPU core"];
+    /// <summary>Temperature sources the curve can follow, in <see cref="FanCurveSource"/> order.</summary>
+    public IReadOnlyList<string> CurveSourceOptions { get; } = ["CPU package", "GPU core", "Hottest of CPU and GPU"];
 
     /// <summary>The preset the ComboBox points at (index clamped — never null).</summary>
     public FanCurve SelectedCurvePreset => AvailableFanCurves[Math.Clamp(SelectedCurvePresetIndex, 0, AvailableFanCurves.Count - 1)];
@@ -396,10 +432,12 @@ public sealed partial class OptimisationViewModel : ObservableObject, IDisposabl
         }
     }
 
+    public IReadOnlyList<CleanupLocationEntry> SelectedCleanup => CleanupLocations.Where(c => c.IsSelected).ToList();
+
     [RelayCommand]
     private async Task CleanSelectedLocationsAsync()
     {
-        var selectedPaths = CleanupLocations.Where(c => c.IsSelected).Select(c => c.Path).ToList();
+        var selectedPaths = SelectedCleanup.Select(c => c.Path).ToList();
         if (selectedPaths.Count == 0)
         {
             CleanupStatusMessage = "Nothing selected.";

@@ -21,6 +21,10 @@ public sealed class RgbDeviceInfo
     public string Name { get; set; } = string.Empty;
     public RgbBackend Backend { get; set; }
     public string DeviceType { get; set; } = string.Empty;
+    /// <summary>Second line of the device card.</summary>
+    public string Subtitle => IsAllDevices ? DeviceType : $"{DeviceType}  ·  {Backend}";
+    /// <summary>The Lighting page's "All devices" card, which stands for every device rather than one.</summary>
+    public bool IsAllDevices { get; set; }
     public int LedCount { get; set; }
     public IReadOnlyList<string> SupportedModes { get; set; } = [];
     /// <summary>Device can commit its current lighting to its own flash (survives reboots, no software).</summary>

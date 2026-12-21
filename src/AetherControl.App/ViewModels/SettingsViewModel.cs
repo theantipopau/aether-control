@@ -43,6 +43,7 @@ public sealed partial class SettingsViewModel : ObservableObject
         nameof(LoggingEnabled),
         nameof(LogLevel),
         nameof(TemperatureAlertsEnabled),
+        nameof(FanStopAlertsEnabled),
         nameof(MainGlowEnabled),
         nameof(PortraitGlowEnabled),
         nameof(LocalApiEnabled),
@@ -94,6 +95,7 @@ public sealed partial class SettingsViewModel : ObservableObject
     [ObservableProperty] private string statusMessage = string.Empty;
     [ObservableProperty] private IReadOnlyList<TrayMetricOption> trayMetricOptions = [];
     [ObservableProperty] private bool temperatureAlertsEnabled;
+    [ObservableProperty] private bool fanStopAlertsEnabled;
     [ObservableProperty] private bool mainGlowEnabled;
     [ObservableProperty] private bool portraitGlowEnabled;
     [ObservableProperty] private bool localApiEnabled;
@@ -159,6 +161,7 @@ public sealed partial class SettingsViewModel : ObservableObject
 
         var alerts = _alertSettingsStore.Current;
         TemperatureAlertsEnabled = alerts.Enabled;
+        FanStopAlertsEnabled = alerts.FanStopEnabled;
         CpuTemperatureAlertThreshold = alerts.CpuTemperatureThreshold;
         GpuTemperatureAlertThreshold = alerts.GpuTemperatureThreshold;
 
@@ -360,10 +363,13 @@ public sealed partial class SettingsViewModel : ObservableObject
                 .Select((option, index) => new TrayMetricPreference { Metric = option.Metric, Enabled = option.IsEnabled, Order = index })
                 .ToList();
             await _settingsService.SaveTrayMetricPreferencesAsync(trayPreferences);
+            // The tray read these once at startup, so a changed tooltip needed a restart.
+            (Microsoft.UI.Xaml.Application.Current as App)?.MainWindow?.ApplyTrayPreferences(trayPreferences);
 
             _alertSettingsStore.Save(new AlertSettings
             {
                 Enabled = TemperatureAlertsEnabled,
+                FanStopEnabled = FanStopAlertsEnabled,
                 CpuTemperatureThreshold = CpuTemperatureAlertThreshold,
                 GpuTemperatureThreshold = GpuTemperatureAlertThreshold
             });
@@ -425,8 +431,9 @@ public sealed partial class SettingsViewModel : ObservableObject
         var title = "Test alert";
         var message = $"This is a test — thresholds are {CpuTemperatureAlertThreshold:F0} °C (CPU) and {GpuTemperatureAlertThreshold:F0} °C (GPU).";
         _alertLog.Add(now, title, message);
-        TemperatureAlertService.ShowAlert(title, message, page: "settings");
-        StatusMessage = "Test notification sent.";
+        StatusMessage = TemperatureAlertService.ShowAlert(title, message, page: "settings")
+            ? "Test notification sent."
+            : "Windows didn't accept the notification. Alerts still show on the Overview page.";
     }
 
     [RelayCommand]

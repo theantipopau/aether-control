@@ -58,7 +58,16 @@ public sealed partial class HistoryPage : Page
         {
             if (segment.Count < 2)
             {
-                continue; // a lone sample has no line to draw
+                // A sample with a gap on both sides has no line, so it gets a dot. Skipping it left
+                // an empty chart under a summary that counted two points (2026-12-21).
+                const double radius = 2;
+                var centre = ScalePoint(segment[0], width, height);
+                var left = new Point(centre.X - radius, centre.Y);
+                var dot = new PathFigure { StartPoint = left };
+                dot.Segments.Add(new ArcSegment { Point = new Point(centre.X + radius, centre.Y), Size = new Size(radius, radius), SweepDirection = SweepDirection.Clockwise });
+                dot.Segments.Add(new ArcSegment { Point = left, Size = new Size(radius, radius), SweepDirection = SweepDirection.Clockwise });
+                geometry.Figures.Add(dot);
+                continue;
             }
 
             var figure = new PathFigure { StartPoint = ScalePoint(segment[0], width, height) };

@@ -8,7 +8,7 @@ namespace AetherControl.App.Controls;
 /// <summary>
 /// Ctrl+K quick-jump: fuzzy page/action search over a caller-supplied catalog. Rows are plain
 /// StackPanels (title + subtitle) rebuilt on each keystroke through the pure
-/// <see cref="PaletteFilter"/> — no DataTemplates, no extra controls. Enter runs the top hit,
+/// <see cref="PaletteFilter"/> — no DataTemplates, no extra controls. Up/Down move the highlight, Enter runs it,
 /// click runs the clicked row. Best-effort like the other dialogs: it must never take down the caller.
 /// </summary>
 public static class CommandPaletteDialog
@@ -59,6 +59,23 @@ public static class CommandPaletteDialog
         }
 
         search.TextChanged += (_, _) => Refresh(search.Text);
+        // Preview, because the text box handles the arrow keys itself. Focus stays in the box, so
+        // typing keeps filtering while Up/Down move the highlighted row.
+        search.PreviewKeyDown += (_, e) =>
+        {
+            var step = e.Key switch
+            {
+                Windows.System.VirtualKey.Down => 1,
+                Windows.System.VirtualKey.Up => -1,
+                _ => 0
+            };
+            if (step != 0 && list.Items.Count > 0)
+            {
+                list.SelectedIndex = Math.Clamp(list.SelectedIndex + step, 0, list.Items.Count - 1);
+                list.ScrollIntoView(list.SelectedItem);
+                e.Handled = true;
+            }
+        };
         search.KeyDown += (_, e) =>
         {
             if (e.Key == Windows.System.VirtualKey.Enter)

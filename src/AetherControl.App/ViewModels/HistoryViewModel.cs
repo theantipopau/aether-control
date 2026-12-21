@@ -19,18 +19,26 @@ public sealed partial class HistoryViewModel : ObservableObject, IDisposable
     private readonly DispatcherQueue _dispatcherQueue;
     private readonly Timer _autoRefreshTimer;
 
-    [ObservableProperty] private MetricKind selectedMetric = MetricKind.CpuTemperature;
+    // An index, because SelectedItem won't TwoWay-bind to a typed property under x:Bind.
+    [ObservableProperty] private int selectedMetricIndex;
     [ObservableProperty] private HistoryResolution selectedResolution = HistoryResolution.Daily;
     // One list per unbroken run of samples. The repository bucket size decides where a hole is a
     // hole, so it is passed through to HistoryChart rather than guessed from the points.
     [ObservableProperty] private IReadOnlyList<IReadOnlyList<Point>> chartSegments = [];
     [ObservableProperty] private string summary = "No data loaded yet.";
 
-    public IReadOnlyList<MetricKind> AvailableMetrics { get; } =
-    [
-        MetricKind.CpuTemperature, MetricKind.CpuUtilisation, MetricKind.GpuTemperature,
-        MetricKind.GpuUtilisation, MetricKind.RamUtilisationPercent, MetricKind.NetworkDownloadKbps
-    ];
+    // Axis labels: value at the top, middle and bottom of the chart; time at its left, middle and right.
+    [ObservableProperty] private string axisTop = string.Empty;
+    [ObservableProperty] private string axisMiddle = string.Empty;
+    [ObservableProperty] private string axisBottom = string.Empty;
+    [ObservableProperty] private string axisStart = string.Empty;
+    [ObservableProperty] private string axisCentre = string.Empty;
+    [ObservableProperty] private string axisEnd = string.Empty;
+    [ObservableProperty] private string exportMessage = string.Empty;
+
+    public IReadOnlyList<HistoryMetric> AvailableMetrics => HistoryMetrics.All;
+
+    private HistoryMetric SelectedMetric => HistoryMetrics.All[Math.Clamp(SelectedMetricIndex, 0, HistoryMetrics.All.Count - 1)];
 
     public IReadOnlyList<HistoryResolution> AvailableResolutions { get; } =
     [
@@ -51,7 +59,7 @@ public sealed partial class HistoryViewModel : ObservableObject, IDisposable
             null, AutoRefreshInterval, AutoRefreshInterval);
     }
 
-    partial void OnSelectedMetricChanged(MetricKind value) => _ = LoadCommand.ExecuteAsync(null);
+    partial void OnSelectedMetricIndexChanged(int value) => _ = LoadCommand.ExecuteAsync(null);
 
     partial void OnSelectedResolutionChanged(HistoryResolution value) => _ = LoadCommand.ExecuteAsync(null);
 
@@ -66,14 +74,9 @@ public sealed partial class HistoryViewModel : ObservableObject, IDisposable
         var metric = SelectedMetric;
         var resolution = SelectedResolution;
         var to = DateTimeOffset.UtcNow;
-        var from = resolution switch
-        {
-            HistoryResolution.Daily => to.AddDays(-1),
-            HistoryResolution.Weekly => to.AddDays(-7),
-            _ => to.AddDays(-30)
-        };
+        var from = StartOf(resolution, to);
 
-        var samples = await _historyService.QueryAsync(metric, from, to, resolution);
+        var samples = await _historyService.QueryAsync(metric.Kind, from, to, resolution);
         if (metric != SelectedMetric || resolution != SelectedResolution)
         {
             return; // a newer selection already started its own load
@@ -82,6 +85,7 @@ public sealed partial class HistoryViewModel : ObservableObject, IDisposable
         if (samples.Count == 0)
         {
             ChartSegments = [];
+            AxisTop = AxisMiddle = AxisBottom = AxisStart = AxisCentre = AxisEnd = string.Empty;
             Summary = "No samples for this metric and range yet.";
             return;
         }
@@ -100,15 +104,49 @@ public sealed partial class HistoryViewModel : ObservableObject, IDisposable
             .Select(segment => (IReadOnlyList<Point>)segment.Select(p => new Point(p.X, p.Y)).ToList())
             .ToList();
 
-        // Network history is stored in Kbps; the summary reads better in Mbps. Everything else
-        // is already in its display unit.
-        var (unit, scale) = metric switch
+        AxisTop = metric.Text(max);
+        AxisMiddle = metric.Text((min + max) / 2);
+        AxisBottom = metric.Text(min);
+        var timeFormat = resolution == HistoryResolution.Daily ? "t" : "d MMM";
+        AxisStart = from.LocalDateTime.ToString(timeFormat);
+        AxisCentre = (from + (to - from) / 2).LocalDateTime.ToString(timeFormat);
+        AxisEnd = to.LocalDateTime.ToString(timeFormat);
+
+        Summary = $"Min {AxisBottom}  ·  Max {AxisTop}  ·  Avg {metric.Text(samples.Average(s => s.Value))}  ·  {samples.Count} points";
+    }
+
+    private static DateTimeOffset StartOf(HistoryResolution range, DateTimeOffset to) => range switch
+    {
+        HistoryResolution.Daily => to.AddDays(-1),
+        HistoryResolution.Weekly => to.AddDays(-7),
+        _ => to.AddDays(-30)
+    };
+
+    /// <summary>Every recorded sample in the range (one a minute), not the averaged points on the chart.</summary>
+    [RelayCommand]
+    private async Task ExportCsvAsync()
+    {
+        try
         {
-            MetricKind.CpuTemperature or MetricKind.GpuTemperature => ("°C", 1d),
-            MetricKind.NetworkDownloadKbps => ("Mbps", 0.001d),
-            _ => ("%", 1d)
-        };
-        var avg = samples.Average(s => s.Value) * scale;
-        Summary = $"Min {min * scale:F1} {unit}  ·  Max {max * scale:F1} {unit}  ·  Avg {avg:F1} {unit}  ·  {samples.Count} points";
+            var metric = SelectedMetric;
+            var to = DateTimeOffset.UtcNow;
+            var samples = await _historyService.QueryAsync(metric.Kind, StartOf(SelectedResolution, to), to, HistoryResolution.Raw);
+            if (samples.Count == 0)
+            {
+                ExportMessage = "Nothing to export for this metric and range.";
+                return;
+            }
+
+            var directory = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), "Aether Control");
+            Directory.CreateDirectory(directory);
+            var path = Path.Combine(directory, $"{metric.Name} {DateTime.Now:yyyy-MM-dd HHmmss}.csv");
+            // With a BOM: without one Excel misreads the degree sign in the header.
+            await File.WriteAllTextAsync(path, HistoryMetrics.ToCsv(metric, samples), new System.Text.UTF8Encoding(encoderShouldEmitUTF8Identifier: true));
+            ExportMessage = $"Exported {samples.Count} samples to {path}";
+        }
+        catch (Exception ex)
+        {
+            ExportMessage = $"Export failed: {ex.Message}";
+        }
     }
 }

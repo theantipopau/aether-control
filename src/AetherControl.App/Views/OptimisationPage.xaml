@@ -28,7 +28,7 @@
 
             <controls:PageHero Glyph="&#xE945;" Eyebrow="Performance"
                                Title="Optimisation Centre"
-                               Subtitle="Cooling, game profiles, startup load and cleanup. Every change here is reversible, and fan control never drops below its 20% safety floor.">
+                               Subtitle="Cooling, game profiles, startup load and cleanup. Deleted files are gone for good; everything else can be undone. Fan control never drops below its 20% safety floor.">
                 <controls:PageHero.Stats>
                     <!-- Wraps instead of running past the hero edge on a narrow window. -->
                     <controls:FlowPanel MinItemWidth="150" MaxCellWidth="170" Spacing="10">
@@ -182,7 +182,8 @@
                                       ItemsSource="{x:Bind ViewModel.CurveSourceOptions}"
                                       SelectedIndex="{x:Bind ViewModel.SelectedCurveSourceIndex, Mode=TwoWay}"
                                       IsEnabled="{x:Bind ViewModel.IsManualFanControlEnabled, Mode=OneWay}"
-                                      ToolTipService.ToolTip="GPU core suits gaming loads; CPU package suits long CPU loads. Stop the curve to change it." />
+                                      ToolTipService.ToolTip="GPU core suits gaming loads; CPU package suits long CPU loads; Hottest suits case fans that cool both. Stop the curve to change it." />
+                            <Button Content="Edit custom curve…" Click="OnEditCustomCurveClicked" />
                             <TextBlock Text="{x:Bind ViewModel.SelectedCurveSummary, Mode=OneWay}"
                                        Style="{StaticResource SecondaryTextStyle}" FontFamily="{StaticResource FontMono}" FontSize="11" />
                             <TextBlock Text="{x:Bind ViewModel.CurveStatusMessage, Mode=OneWay}"
@@ -331,7 +332,7 @@
 
                     <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
                         <Button Content="Clean Selected" Style="{StaticResource AccentButtonStyle}"
-                                Command="{x:Bind ViewModel.CleanSelectedLocationsCommand}" />
+                                Click="OnCleanSelectedClicked" />
                         <ProgressRing IsActive="{x:Bind ViewModel.IsCleaning, Mode=OneWay}" Width="16" Height="16"
                                       Visibility="{x:Bind ViewModel.IsCleaning, Mode=OneWay, Converter={StaticResource BoolToVisibilityConverter}}" />
                         <TextBlock Text="{x:Bind ViewModel.CleanupStatusMessage, Mode=OneWay}" Foreground="{StaticResource AetherAccentBrush}" TextWrapping="Wrap" VerticalAlignment="Center" />

@@ -4,6 +4,50 @@ Source of truth for progress on this build. Updated as work lands.
 
 **Jump to:** [Phases 1-9 (build history)](#phase-1--solution-skeleton) · [Phases 10-14 (forward plan)](#phase-10--flicker-root-cause-for-real) · [Phase 20 (storage/network flicker recurrence)](#phase-20--storagenetwork-flicker-recurrence) · [Phase 21 (CPU/GPU % jitter vs. Portrait Stats)](#phase-21--cpugpu--jitter-vs-portrait-stats) · [Phase 22 (PDH sampling correctness + median filtering)](#phase-22--pdh-sampling-correctness--median-filtering) · [Phase 23 (Optimisation Centre crash + the real flicker cause)](#phase-23--optimisation-centre-crash--the-real-flicker-cause) · [Phases 24-29 (comparable-app review — visual identity, GUI/UX)](#phase-24--visual-identity-icon-and-logo-now-match-the-in-app-accent) · [Phase 30 (formal storage audit — stale-not-zero + regression tests)](#phase-30--formal-storage-audit--stale-not-zero--regression-tests) · [Phase 31 (680/340 flicker — confirmed root cause)](#phase-31--680340-flicker--confirmed-root-cause) · [Phase 32 (per-device view models — the real architecture)](#phase-32--per-device-view-models--the-real-architecture) · [Phase 33 (shared metric-quality model — storage)](#phase-33--shared-metric-quality-model--storage) · [Phase 34 (single hardware owner + self-healing Super I/O reads)](#phase-34--single-hardware-owner--self-healing-super-io-reads) · [Phase 35 (ordered shutdown — tray-icon crash race)](#phase-35--ordered-shutdown--tray-icon-crash-race) · [Phase 36 (sensor-mapping accuracy, dead settings, stable LHM)](#phase-36--sensor-mapping-accuracy-dead-settings-stable-lhm) · [Phase 37 (mapper fixture tests, Diagnostics page, dotnet-CLI Appx toolchain gap)](#phase-37--mapper-fixture-tests-diagnostics-page-dotnet-cli-appx-toolchain-gap) · [Phase 40 (docs, presentation & CI pass)](#phase-40--documentation-presentation--ci-pass-2026-10-02) · [Phase 41 (portrait flexibility, fluid dashboard, live optimiser data, real update checks)](#phase-41--portrait-flexibility-fluid-dashboard-live-optimiser-data-real-update-checks) · [Phase 42 (responsive fill rows + vendor brand imagery)](#phase-42--responsive-card-rows-that-fill-vendor-brand-imagery-2026-10-02) · [Phase 43 (resource conservation — adaptive poll cadence)](#phase-43--resource-conservation-adaptive-poll-cadence-2026-10-02) · [Phase 44 (vendor badges — Diagnostics, Performance, Storage)](#phase-44--vendor-badges-on-diagnostics-performance-and-storage-cards-2026-10-03) · [Phase 45 (landscape layout pass)](#phase-45--landscape-layout-pass-the-other-pages-spread-out-2026-10-03) · [Phase 46 (flow layout, window-scaled type, colour tune)](#phase-46--flow-layout-window-scaled-type-colour-tune-2026-10-03) · [Phase 47 (alerts, portrait network, type tokens)](#phase-47--alerts-visible-portrait-network-type-tokens-2026-10-04) · [Phase 48 (portrait shrink & monitor hop, dark chrome everywhere)](#phase-48--portrait-shrink--monitor-hop-dark-chrome-everywhere-2026-10-04) · [Phase 49 (background hygiene)](#phase-49--background-hygiene-bounded-diagnostics-observed-task-failures-adapter-re-resolve-2026-10-17) · [Phase 50 (dashboard GPU processes, toast click-through)](#phase-50--dashboard-gpu-processes-toast-click-through-2026-10-17) · [Phase 51 (backend/scaling: LHM 0.9.6, prepared inserts, stranded-portrait guard)](#phase-51--backendscaling-lhm-096-prepared-inserts-stranded-portrait-guard-2026-10-17) · [Phase 52 (single-instance, toast deep-links, CI head build, fan-curve engine)](#phase-52--single-instance-toast-deep-links-ci-head-build-fan-curve-engine-2026-10-17) · [Phase 53 (premium-pass Gate 0 audit & baseline)](#phase-53--premium-pass-gate-0-audit--baseline-2026-10-18) · [Phase 54 (premium-pass Gate 1 platform modernisation)](#phase-54--premium-pass-gate-1-platform--dependency-modernisation-2026-10-18) · [Phase 55 (premium-pass Gate 2 design tokens)](#phase-55--premium-pass-gate-2-design-token-system-2026-10-18) · [Phase 56 (premium-pass Gate 3 motion system)](#phase-56--premium-pass-gate-3-motion-system-2026-10-18) · [Phase 57 (premium-pass Gate 4 Thermal Aura)](#phase-57--premium-pass-gate-4-thermal-aura-backdrop-2026-10-18) · [Phase 58 (premium-pass Gate 5 component polish)](#phase-58--premium-pass-gate-5-component-polish-2026-10-18) · [Phase 59 (Gate 6 fan curve UI)](#phase-59--gate-6-fan-curve-ui-2026-10-18) · [Phase 60 (onboarding)](#phase-60--first-run-onboarding-2026-10-18) · [Phase 61 (command palette)](#phase-61--command-palette-2026-10-18) · [Phase 62 (tray flyout)](#phase-62--tray-flyout-2026-10-18) · [Phase 63 (portrait skins)](#phase-63--portrait-skins-2026-10-18) · [Phase 64 (App-head build repair)](#phase-64--app-head-build-repair-2026-10-18) · [Phase 65 (Performance-tab measure crash)](#phase-65--performance-tab-measure-crash-2026-10-18) · [Phase 66 (FlowPanel cell cap)](#phase-66--flowpanel-cell-cap-2026-10-18) · [Phase 67 (Performance masonry)](#phase-67--performance-tab-masonry-packing-2026-10-19)
 
+## Phase 83 — Audit: 15 changes for daily use, 0.9.12 (2026-12-21)
+Full audit of the app plus a comparison with FanControl, g-helper, LenovoLegionToolkit, OpenRGB,
+TrafficMonitor and SidebarDiagnostics. What they had and Aether lacked: custom curves, mixed
+temperature sources, choices that survive a restart, tray switching and charts for every metric.
+
+Backend:
+- [x] **1. Fan curve resumes at startup** (`FanCurveSettingsStore`, `FanCurveController.Resume`).
+      `Start` no longer touches hardware: it held `_stateLock` and waited for `_pollLock` while the
+      poll thread did the reverse, which could deadlock.
+- [x] **2. Failsafe.** 30 s without a temperature hands the fans to the BIOS until it returns.
+- [x] **3. Curve endpoints always apply**, instead of being lost to the small-change filter.
+- [x] **4. "Hottest of CPU and GPU"** source.
+- [x] **5. Fan-stop alert** (`FanStopMonitor`): 15 s at 0 RPM on a header that has spun.
+- [x] **6. Atomic JSON settings** (`JsonFile`); a damaged file is copied to `.corrupt`.
+- [x] **7. Log noise and size.** HttpClient lines filtered; daily log capped at 5 MB plus one old file.
+- [x] **8. Gaming Profile restores the previous power plan and Game Mode value**, and a game profile
+      reverts when removed mid-game or when the app closes.
+- [x] **9. Startup entries use the right registry hive.** Evidence on the test rig: HKCU
+      `StartupApproved\Run` held all-zero-timestamp `03` flags for machine-wide apps (iCUE,
+      SecurityHealth) whose real flags are in HKLM. Task Manager writes a timestamp; the old code
+      didn't. Old wrong entries are left alone, and the release notes ask people to check.
+
+UI:
+- [x] **10. Fan sliders and startup switches ignore binding updates.** Both wrote on page load.
+- [x] **11. Custom curve editor.**
+- [x] **12. Lighting:** All devices, brightness, opt-in re-send at startup.
+- [x] **13. History:** 15 metrics, axis labels, CSV export, and a dot for a lone sample.
+- [x] **14. Tray and Ctrl+K fan curves**, Up/Down selection in the palette.
+- [x] **15. Storage Cleaner confirms first; the support bundle has the crash and Super I/O logs.**
+
+Found by running the build, and fixed:
+- [x] **A failed `AppNotificationManager.Register()` stopped the app from starting** ("Unable to load
+      resource dll. Microsoft.WindowsAppRuntime.Insights.Resource.dll", unelevated). It is now logged
+      and the app carries on. Not seen in the logs of earlier elevated runs.
+- [x] **Opening the shortcut while hidden in the tray did nothing.** `Process.MainWindowHandle` is
+      zero for a hidden window. A named event now asks the running copy to show itself.
+
+- Verified: App head builds with 0 errors; suite 338/338; an unelevated run visited Performance,
+  Lighting, History and Settings with no change to any `StartupApproved` value; second launch
+  reveals the hidden window; the chart draws two real, separate points.
+- [ ] **Needs physical validation (elevated):** fans following a custom curve and resuming after a
+      restart, the 30 s failsafe, the fan-stop toast, the tray submenu, brightness and re-send on
+      real devices, and toasts in the elevated app.
+
 ## Phase 82 — First-run, settings reliability and opt-in IP (2026-12-14)
 - [x] **First launch is visible.** `StartMinimisedToTray` now defaults off for new databases
       (001) and the startup path only hides the window after onboarding has been seen. A fresh

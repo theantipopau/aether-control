@@ -150,8 +150,13 @@ public sealed class AsusAuraUsbService(ILogger<AsusAuraUsbService> logger)
             return Task.CompletedTask;
         }
 
-        controller.LastColor = (r, g, b);
+        // "Off" keeps the last real colour, or an effect picked afterwards would run in black.
         var isOff = r == 0 && g == 0 && b == 0;
+        if (!isOff)
+        {
+            controller.LastColor = (r, g, b);
+        }
+
         return SendAsync(controller, isOff ? AuraMode.Off : AuraMode.Static);
     }
 

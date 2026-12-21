@@ -39,6 +39,7 @@ public sealed partial class OptimisationPage : Page
             App.Services.GetRequiredService<IOptimisationService>(),
             App.Services.GetRequiredService<IFanControlService>(),
             App.Services.GetRequiredService<AetherControl.Services.Optimisation.FanCurveController>(),
+            App.Services.GetRequiredService<AetherControl.Services.Optimisation.FanCurveSettingsStore>(),
             App.Services.GetRequiredService<FanLabelStore>(),
             App.Services.GetRequiredService<IGameProfileService>(),
             App.Services.GetRequiredService<IHardwareMonitorService>());
@@ -117,6 +118,56 @@ public sealed partial class OptimisationPage : Page
         }
     }
 
+    private async void OnEditCustomCurveClicked(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            if (await Controls.FanCurveEditorDialog.ShowAsync(XamlRoot, ViewModel.CustomCurve) is { } points)
+            {
+                ViewModel.SaveCustomCurve(points);
+            }
+        }
+        catch (Exception ex)
+        {
+            ViewModel.CurveStatusMessage = $"Couldn't edit the custom curve: {ex.Message}";
+        }
+    }
+
+    private async void OnCleanSelectedClicked(object sender, RoutedEventArgs e)
+    {
+        var selected = ViewModel.SelectedCleanup;
+        try
+        {
+            if (selected.Count > 0)
+            {
+                var dialog = new ContentDialog
+                {
+                    Title = "Delete these files?",
+                    Content = new TextBlock
+                    {
+                        Text = string.Join("\n", selected.Select(s => $"{s.Name}: {s.SizeDisplay}"))
+                            + "\n\nThey are deleted permanently and don't go to the Recycle Bin. Files in use are skipped.",
+                        TextWrapping = TextWrapping.Wrap
+                    },
+                    PrimaryButtonText = "Delete",
+                    CloseButtonText = "Cancel",
+                    DefaultButton = ContentDialogButton.Close,
+                    XamlRoot = XamlRoot
+                };
+                if (await dialog.ShowAsync() != ContentDialogResult.Primary)
+                {
+                    return;
+                }
+            }
+
+            await ViewModel.CleanSelectedLocationsCommand.ExecuteAsync(null);
+        }
+        catch (Exception ex)
+        {
+            ViewModel.CleanupStatusMessage = $"Cleaning failed: {ex.Message}";
+        }
+    }
+
     private void OnGamingProfileToggled(object sender, bool isOn)
     {
         if (ViewModel.ToggleGamingProfileCommand.CanExecute(null))
@@ -127,15 +178,20 @@ public sealed partial class OptimisationPage : Page
 
     private void OnFanSliderChanged(object sender, RangeBaseValueChangedEventArgs e)
     {
-        if (sender is FrameworkElement { DataContext: FanControlChannel channel })
+        // The binding raises this too, on every load and refresh, and writing then would put a fan on
+        // manual control just because the page was opened. IsLoaded skips the values set while the row
+        // is built (including Minimum lifting 0 to 20); the comparison skips later binding updates.
+        if (sender is Slider { IsLoaded: true, DataContext: FanControlChannel channel } slider
+            && Math.Abs(e.NewValue - Math.Clamp(channel.CurrentPercent, slider.Minimum, slider.Maximum)) >= 1)
         {
-            ViewModel.SetFanPercent(channel.Id, (int)e.NewValue);
+            ViewModel.SetFanPercent(channel.Id, (int)Math.Round(e.NewValue));
         }
     }
 
     private void OnStartupEntryToggled(object sender, RoutedEventArgs e)
     {
-        if (sender is FrameworkElement { DataContext: StartupEntry entry } && ViewModel.ToggleStartupEntryCommand.CanExecute(entry))
+        // Also raised when the binding first sets IsOn; only a real change may flip the entry.
+        if (sender is ToggleSwitch { DataContext: StartupEntry entry } toggle && toggle.IsOn != entry.IsEnabled && ViewModel.ToggleStartupEntryCommand.CanExecute(entry))
         {
             ViewModel.ToggleStartupEntryCommand.Execute(entry);
         }

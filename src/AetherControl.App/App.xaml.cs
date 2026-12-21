@@ -108,7 +108,11 @@ public partial class App : Application
             // attached. AppFileLoggerProvider's own gating (LoggingSettings.Enabled/MinLevel, applied
             // below once Settings loads) is what makes LoggingEnabled/LogLevel real settings instead
             // of values saved to the database and never read.
-            .ConfigureLogging(logging => logging.AddProvider(new AppFileLoggerProvider()))
+            // HttpClient logs four Information lines per request; the public IP lookup alone filled
+            // most of a day's log with them.
+            .ConfigureLogging(logging => logging
+                .AddProvider(new AppFileLoggerProvider())
+                .AddFilter("System.Net.Http.HttpClient", LogLevel.Warning))
             .Build();
 
         Services = _host.Services;
@@ -116,8 +120,17 @@ public partial class App : Application
         // Unpackaged WinUI3 apps must register once at startup before AppNotificationManager.Show
         // will do anything — this is what makes the temperature-alert toasts below possible without
         // an MSIX package.
-        AppNotificationManager.Default.Register();
-        AppNotificationManager.Default.NotificationInvoked += OnNotificationInvoked;
+        // Optional, so a failure costs the toasts and nothing else: Register() threw "Unable to load
+        // resource dll" on an unelevated run (2026-12-21), and that alone kept the app from starting.
+        try
+        {
+            AppNotificationManager.Default.NotificationInvoked += OnNotificationInvoked;
+            AppNotificationManager.Default.Register();
+        }
+        catch (Exception ex)
+        {
+            UnhandledExceptionLog.Write(ex, "Notification registration failed - alerts will only show inside the app");
+        }
 
         var settings = Services.GetRequiredService<ISettingsService>();
         await settings.InitializeAsync();
@@ -132,8 +145,17 @@ public partial class App : Application
         var hardwareMonitor = Services.GetRequiredService<IHardwareMonitorService>();
         hardwareMonitor.Start(TimeSpan.FromMilliseconds(settings.Current.DashboardRefreshMs));
 
+        // Fans go back to the BIOS whenever the app closes, so pick up the curve that was running.
+        Services.GetRequiredService<AetherControl.Services.Optimisation.FanCurveController>().Resume();
+        var rgb = Services.GetRequiredService<IRgbService>();
+        if (rgb.RestoreAtStartup)
+        {
+            _ = Task.Run(() => rgb.RestoreAsync()); // USB discovery takes seconds; never hold up the window
+        }
+
         _temperatureAlertService = new TemperatureAlertService(
             hardwareMonitor,
+            Services.GetRequiredService<FanLabelStore>(),
             Services.GetRequiredService<AlertSettingsStore>(),
             Services.GetRequiredService<AetherControl.Core.Alerts.AlertLog>());
         _historyRecorderService = new HistoryRecorderService(hardwareMonitor, Services.GetRequiredService<IHistoryService>(), settings);
@@ -145,6 +167,7 @@ public partial class App : Application
 
         var window = MainWindow;
         ExitSignal.Listen(() => window.DispatcherQueue.TryEnqueue(() => window.ExitCommand.Execute(null)));
+        SingleInstanceFocus.Listen(() => window.DispatcherQueue.TryEnqueue(window.ShowAndActivate));
 
         // The autostart task stores an absolute exe path; moving from the portable folder to the
         // installed one (or vice versa) would leave it launching the old copy. Re-register in place.

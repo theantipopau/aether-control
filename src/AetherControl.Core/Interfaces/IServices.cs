@@ -63,6 +63,8 @@ public interface IOptimisationService
 
     Task SetStartupEntryEnabledAsync(StartupEntry entry, bool enabled, CancellationToken ct = default);
 
+    bool IsGamingProfileActive { get; }
+
     Task<OptimisationResult> ApplyGamingProfileAsync(bool enable, CancellationToken ct = default);
 
     /// <summary>Reports each known cleanup location's actual on-disk size rather than deleting
@@ -78,7 +80,17 @@ public interface IRgbService
 
     Task SetColorAsync(string deviceId, byte r, byte g, byte b, CancellationToken ct = default);
 
-    Task SetBrightnessAsync(string deviceId, int percent, CancellationToken ct = default);
+    /// <summary>0-100. Shared by every device: no backend has a brightness channel of its own, so
+    /// colours are scaled as they are sent.</summary>
+    int Brightness { get; }
+
+    /// <summary>Changes the brightness and re-sends each discovered device's last colour with it.</summary>
+    Task SetBrightnessAsync(int percent, CancellationToken ct = default);
+
+    bool RestoreAtStartup { get; set; }
+
+    /// <summary>Scans, then re-sends the lighting last chosen for each device that is present.</summary>
+    Task RestoreAsync(CancellationToken ct = default);
 
     Task SetEffectAsync(string deviceId, string effectName, CancellationToken ct = default);
 

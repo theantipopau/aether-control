@@ -1,48 +1,68 @@
 using AetherControl.Core.Events;
 using AetherControl.Core.Fans;
 using AetherControl.Core.Interfaces;
+using AetherControl.Core.Models;
 using Microsoft.Extensions.Logging;
 
 namespace AetherControl.Services.Optimisation;
 
 /// <summary>
 /// Closed-loop driver for a <see cref="FanCurve"/> preset: on every hardware snapshot it evaluates
-/// the active curve against the selected temperature source (CPU package or GPU core) and writes
+/// the active curve against the selected temperature source and writes
 /// the target percent to each known fan channel — but only through
 /// <see cref="FanCurveApplication.ShouldApply"/>'s anti-hunting gate, so sub-degree wobble around a
 /// knot never chatters the Super I/O control registers.
 /// <para>
 /// Safety, layered the same way manual control is: no writes without a real temperature reading
-/// (a missing sensor must never drive fans), no writes while
+/// (a missing sensor must never drive fans), every channel back to the BIOS once the reading has
+/// been missing for <see cref="FailsafeDelay"/> (fans used to stay at their last, possibly quiet,
+/// speed for as long as the sensor was gone), no writes while
 /// <see cref="IFanControlService.IsSoftwareControlSafe"/> is false, and <see cref="Stop"/> (like
 /// process shutdown) hands every channel back to automatic/BIOS control. Channel identities are
 /// refreshed at most every 30 s rather than re-enumerated per tick — <c>GetChannels()</c> performs
 /// its own Super I/O read, and doubling per-tick chip traffic for a list that changes on the scale
 /// of hardware swaps would be pure cost.
 /// </para>
+/// <para>
+/// Lock order: snapshots arrive on the poll thread with the hardware lock already held, and then
+/// take <c>_stateLock</c>. So nothing here may call the fan service while holding <c>_stateLock</c>
+/// on any other thread; <see cref="Start"/> did, and could deadlock the UI against a poll.
+/// </para>
 /// </summary>
 public sealed class FanCurveController : IDisposable
 {
     private static readonly TimeSpan ChannelRefreshInterval = TimeSpan.FromSeconds(30);
+    internal static readonly TimeSpan FailsafeDelay = TimeSpan.FromSeconds(30);
 
     private readonly IFanControlService _fanControl;
     private readonly IHardwareMonitorService _hardwareMonitor;
     private readonly ILogger<FanCurveController> _logger;
+    private readonly FanCurveSettingsStore _settings;
+    private readonly TimeProvider _clock;
     private readonly object _stateLock = new();
     private FanCurve? _activeCurve;
     private FanCurveSource _activeSource = FanCurveSource.Cpu;
-    private readonly Dictionary<string, int> _lastApplied = new(StringComparer.Ordinal);
+    // Null means "not under this curve yet": the first tick then takes the channel over whatever it
+    // currently reads. Seeding with the live percent left a channel on BIOS control whenever the
+    // BIOS happened to be within the 5-point gate, and the BIOS then moved it freely.
+    private readonly Dictionary<string, int?> _lastApplied = new(StringComparer.Ordinal);
+    private DateTimeOffset? _readingLostSince;
+    private bool _failsafe;
     private DateTimeOffset _lastChannelRefresh = DateTimeOffset.MinValue;
     private bool _disposed;
 
     public FanCurveController(
         IFanControlService fanControl,
         IHardwareMonitorService hardwareMonitor,
-        ILogger<FanCurveController> logger)
+        ILogger<FanCurveController> logger,
+        FanCurveSettingsStore settings,
+        TimeProvider? clock = null)
     {
         _fanControl = fanControl;
         _hardwareMonitor = hardwareMonitor;
         _logger = logger;
+        _settings = settings;
+        _clock = clock ?? TimeProvider.System;
         _hardwareMonitor.SnapshotUpdated += OnSnapshotUpdated;
     }
 
@@ -70,9 +90,31 @@ public sealed class FanCurveController : IDisposable
         }
     }
 
-    /// <summary>Starts driving <paramref name="curve"/> from <paramref name="source"/>. Baselines
-    /// seed from each channel's live percent, so the first tick takes effect promptly without
-    /// slamming every fan at once. A source with no reading writes nothing (see OnSnapshotUpdated).</summary>
+    /// <summary>True after the temperature reading has been gone long enough that the fans were
+    /// handed back to the BIOS. The curve takes over again when the reading returns.</summary>
+    public bool IsFailsafeActive
+    {
+        get
+        {
+            lock (_stateLock)
+            {
+                return _failsafe;
+            }
+        }
+    }
+
+    /// <summary>Starts the curve that was running when the app last closed, if there was one.</summary>
+    public void Resume()
+    {
+        if (_settings.Active is { } curve)
+        {
+            Start(curve, _settings.Source);
+        }
+    }
+
+    /// <summary>Starts driving <paramref name="curve"/> from <paramref name="source"/> on the next
+    /// snapshot, and remembers it for the next launch. Touches no hardware itself. A source with no
+    /// reading writes nothing (see OnSnapshotUpdated).</summary>
     public void Start(FanCurve curve, FanCurveSource source = FanCurveSource.Cpu)
     {
         ArgumentNullException.ThrowIfNull(curve);
@@ -81,22 +123,26 @@ public sealed class FanCurveController : IDisposable
             ObjectDisposedException.ThrowIf(_disposed, this);
             _activeCurve = curve;
             _activeSource = source;
-            _lastApplied.Clear();
-            RefreshChannelsLocked();
+            ResetTrackingLocked();
         }
 
+        _settings.SaveActive(curve.Name, source);
         _logger.LogInformation("Fan curve started: {CurveName} from {Source}", curve.Name, source);
     }
 
-    /// <summary>Stops driving and hands every channel back to automatic/BIOS control.</summary>
+    /// <summary>Stops driving and hands every channel back to automatic/BIOS control. This is the
+    /// user's choice, so the curve isn't resumed at the next launch; <see cref="Dispose"/> keeps it.</summary>
     public void Stop()
     {
+        FanCurveSource source;
         lock (_stateLock)
         {
             _activeCurve = null;
-            _lastApplied.Clear();
+            source = _activeSource;
+            ResetTrackingLocked();
         }
 
+        _settings.SaveActive(null, source);
         try
         {
             _fanControl.ResetAllToAutomatic();
@@ -127,12 +173,11 @@ public sealed class FanCurveController : IDisposable
             return;
         }
 
-        var temperatureC = source == FanCurveSource.Gpu
-            ? e.Snapshot.Gpu.TemperatureCelsius
-            : e.Snapshot.Cpu.TemperatureCelsius;
+        var temperatureC = source.Read(e.Snapshot);
         if (temperatureC <= 0)
         {
-            return; // no reading — never drive fans from a missing sensor
+            OnReadingMissing(); // never drive fans from a missing sensor
+            return;
         }
 
         if (!_fanControl.IsSoftwareControlSafe)
@@ -148,15 +193,22 @@ public sealed class FanCurveController : IDisposable
                 return;
             }
 
-            if (DateTimeOffset.UtcNow - _lastChannelRefresh >= ChannelRefreshInterval)
+            _readingLostSince = null;
+            if (_failsafe)
+            {
+                _failsafe = false;
+                _logger.LogInformation("Temperature reading is back - fan curve {CurveName} resumed", curve.Name);
+            }
+
+            if (_clock.GetUtcNow() - _lastChannelRefresh >= ChannelRefreshInterval)
             {
                 RefreshChannelsLocked();
             }
 
             foreach (var channelId in _lastApplied.Keys.ToList())
             {
-                var last = _lastApplied[channelId];
-                if (!FanCurveApplication.ShouldApply(target, last))
+                if (_lastApplied[channelId] is { } last
+                    && !FanCurveApplication.ShouldApply(target, last, curve.Points.Min(p => p.Percent), curve.Points.Max(p => p.Percent)))
                 {
                     continue;
                 }
@@ -174,9 +226,47 @@ public sealed class FanCurveController : IDisposable
         }
     }
 
-    // Caller holds _stateLock. Adds newly-seen channels (seeded from their live percent so the
-    // loop doesn't slam them on discovery) and drops disappeared ones (a removed header must not
-    // keep a stale target that a future same-named channel would inherit).
+    private void OnReadingMissing()
+    {
+        lock (_stateLock)
+        {
+            var now = _clock.GetUtcNow();
+            _readingLostSince ??= now;
+            if (_failsafe || _activeCurve is null || now - _readingLostSince < FailsafeDelay)
+            {
+                return;
+            }
+
+            _failsafe = true;
+            _lastApplied.Clear();
+            _lastChannelRefresh = DateTimeOffset.MinValue;
+        }
+
+        _logger.LogWarning("No temperature reading for {Seconds} s - fans handed back to BIOS control until it returns",
+            FailsafeDelay.TotalSeconds);
+        try
+        {
+            _fanControl.ResetAllToAutomatic();
+        }
+        catch (Exception ex)
+        {
+            _logger.LogWarning(ex, "Failed to reset fan channels to automatic after losing the temperature reading");
+        }
+    }
+
+    // Caller holds _stateLock.
+    private void ResetTrackingLocked()
+    {
+        _lastApplied.Clear();
+        _lastChannelRefresh = DateTimeOffset.MinValue; // re-read the channels on the next tick
+        _readingLostSince = null;
+        _failsafe = false;
+    }
+
+    // Caller holds _stateLock, on the poll thread. Adds newly-seen channels and drops disappeared
+    // ones (a removed header must not keep a stale target that a future same-named channel would
+    // inherit). A channel that is no longer under software control goes back to "not ours yet", so
+    // it is taken again: reopening a poisoned Super I/O session recreates every control on BIOS.
     private void RefreshChannelsLocked()
     {
         try
@@ -185,7 +275,10 @@ public sealed class FanCurveController : IDisposable
             foreach (var channel in _fanControl.GetChannels())
             {
                 seen.Add(channel.Id);
-                _lastApplied.TryAdd(channel.Id, (int)Math.Round(channel.CurrentPercent));
+                if (!channel.IsSoftwareControlled || !_lastApplied.ContainsKey(channel.Id))
+                {
+                    _lastApplied[channel.Id] = null;
+                }
             }
 
             foreach (var stale in _lastApplied.Keys.Where(id => !seen.Contains(id)).ToList())
@@ -193,7 +286,7 @@ public sealed class FanCurveController : IDisposable
                 _lastApplied.Remove(stale);
             }
 
-            _lastChannelRefresh = DateTimeOffset.UtcNow;
+            _lastChannelRefresh = _clock.GetUtcNow();
         }
         catch (Exception ex)
         {

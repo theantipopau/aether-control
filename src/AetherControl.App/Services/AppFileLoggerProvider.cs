@@ -33,8 +33,9 @@ public static class LoggingSettings
 public sealed class AppFileLoggerProvider : ILoggerProvider
 {
     private const int RetainDays = 14;
+    // One day at most this size, plus one older .old.log generation of the same size.
+    private const long MaxDailyBytes = 5 * 1024 * 1024;
     private readonly string _logDirectory;
-    private readonly object _writeLock = new();
 
     public AppFileLoggerProvider()
     {
@@ -47,11 +48,6 @@ public sealed class AppFileLoggerProvider : ILoggerProvider
 
     internal void Write(string categoryName, LogLevel level, string message, Exception? exception)
     {
-        if (!LoggingSettings.Enabled || level < LoggingSettings.MinLevel)
-        {
-            return;
-        }
-
         var line = $"[{DateTime.Now:yyyy-MM-dd HH:mm:ss.fff}] [{level}] {categoryName}: {message}";
         if (exception is not null)
         {
@@ -59,17 +55,7 @@ public sealed class AppFileLoggerProvider : ILoggerProvider
         }
 
         var path = Path.Combine(_logDirectory, $"aether-{DateTime.Now:yyyy-MM-dd}.log");
-        lock (_writeLock)
-        {
-            try
-            {
-                File.AppendAllText(path, line + "\n");
-            }
-            catch
-            {
-                // A failed log write must never itself take down the app.
-            }
-        }
+        Core.Diagnostics.BoundedLogFile.Append(path, line + "\n", MaxDailyBytes);
     }
 
     private void PruneOldFiles()
@@ -100,8 +86,15 @@ file sealed class AppFileLogger(string categoryName, AppFileLoggerProvider provi
 {
     public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
 
-    public bool IsEnabled(LogLevel logLevel) => logLevel != LogLevel.None;
+    // Honest, so callers can skip building a message nobody will write.
+    public bool IsEnabled(LogLevel logLevel) =>
+        LoggingSettings.Enabled && logLevel != LogLevel.None && logLevel >= LoggingSettings.MinLevel;
 
-    public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter) =>
-        provider.Write(categoryName, logLevel, formatter(state, exception), exception);
+    public void Log<TState>(LogLevel logLevel, EventId eventId, TState state, Exception? exception, Func<TState, Exception?, string> formatter)
+    {
+        if (IsEnabled(logLevel))
+        {
+            provider.Write(categoryName, logLevel, formatter(state, exception), exception);
+        }
+    }
 }

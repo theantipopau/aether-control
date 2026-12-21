@@ -1,4 +1,4 @@
-using System.Text.Json;
+using AetherControl.Services.Infrastructure;
 
 namespace AetherControl.Services.Hardware;
 
@@ -7,6 +7,8 @@ public sealed class AlertSettings
     public bool Enabled { get; set; } = true;
     public double CpuTemperatureThreshold { get; set; } = 85;
     public double GpuTemperatureThreshold { get; set; } = 85;
+    /// <summary>Warn when a case-fan header that was spinning reads 0 RPM.</summary>
+    public bool FanStopEnabled { get; set; } = true;
 }
 
 /// <summary>
@@ -17,47 +19,15 @@ public sealed class AlertSettings
 /// </summary>
 public sealed class AlertSettingsStore
 {
-    private readonly string _path;
-    private AlertSettings _settings;
+    private readonly string _path = JsonFile.InAppData("alert-settings.json");
 
-    public AlertSettingsStore()
-    {
-        var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Aether Control");
-        Directory.CreateDirectory(dir);
-        _path = Path.Combine(dir, "alert-settings.json");
-        _settings = Load();
-    }
+    public AlertSettingsStore() => Current = JsonFile.Load<AlertSettings>(_path) ?? new AlertSettings();
 
-    public AlertSettings Current => _settings;
+    public AlertSettings Current { get; private set; }
 
     public void Save(AlertSettings settings)
     {
-        _settings = settings;
-        try
-        {
-            File.WriteAllText(_path, JsonSerializer.Serialize(settings));
-        }
-        catch
-        {
-            // Non-critical — settings just won't persist this session.
-        }
-    }
-
-    private AlertSettings Load()
-    {
-        try
-        {
-            if (File.Exists(_path))
-            {
-                var json = File.ReadAllText(_path);
-                return JsonSerializer.Deserialize<AlertSettings>(json) ?? new AlertSettings();
-            }
-        }
-        catch
-        {
-            // Corrupt or unreadable — start with defaults rather than crash the app over this.
-        }
-
-        return new AlertSettings();
+        Current = settings;
+        JsonFile.Save(_path, settings);
     }
 }

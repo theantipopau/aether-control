@@ -56,6 +56,17 @@
                 <StackPanel Spacing="14">
                     <controls:SectionHeader Label="Controllable Devices" />
 
+                    <Border Style="{StaticResource InsetBorderStyle}">
+                        <StackPanel Spacing="8">
+                            <Slider Header="Brightness (%)" Minimum="0" Maximum="100"
+                                    Value="{x:Bind ViewModel.Brightness, Mode=TwoWay}" />
+                            <ToggleSwitch Header="Re-send my lighting when Aether Control starts"
+                                          IsOn="{x:Bind ViewModel.RestoreAtStartup, Mode=TwoWay}" />
+                            <TextBlock Text="Devices forget their colour when the PC powers off. This sends the last colour or effect you picked for each one again."
+                                       Style="{StaticResource CaptionTextStyle}" TextWrapping="Wrap" />
+                        </StackPanel>
+                    </Border>
+
                     <Border Style="{StaticResource InsetBorderStyle}"
                             Visibility="{x:Bind ViewModel.Devices, Mode=OneWay, Converter={StaticResource CollectionEmptyToVisibilityConverter}}">
                         <StackPanel Orientation="Horizontal" Spacing="12">
@@ -79,9 +90,7 @@
                                         <StackPanel Grid.Column="1" Spacing="4" VerticalAlignment="Center">
                                             <TextBlock Text="{Binding Name}" Foreground="{StaticResource AetherTextPrimaryBrush}" FontWeight="SemiBold"
                                                        TextWrapping="Wrap" />
-                                            <TextBlock Style="{StaticResource SecondaryTextStyle}" TextTrimming="CharacterEllipsis">
-                                                <Run Text="{Binding DeviceType}" /><Run Text="  ·  " /><Run Text="{Binding Backend}" />
-                                            </TextBlock>
+                                            <TextBlock Text="{Binding Subtitle}" Style="{StaticResource SecondaryTextStyle}" TextTrimming="CharacterEllipsis" />
                                             <TextBlock Text="{Binding Warning}" Foreground="{StaticResource StatusWarningBrush}" TextWrapping="Wrap"
                                                        Visibility="{Binding Warning, Converter={StaticResource StringToVisibilityConverter}}" />
                                         </StackPanel>

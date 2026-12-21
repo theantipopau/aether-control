@@ -1,4 +1,4 @@
-using System.Text.Json;
+using AetherControl.Services.Infrastructure;
 
 namespace AetherControl.Services.Hardware;
 
@@ -9,16 +9,10 @@ namespace AetherControl.Services.Hardware;
 /// </summary>
 public sealed class FanLabelStore
 {
-    private readonly string _path;
+    private readonly string _path = JsonFile.InAppData("fan-labels.json");
     private readonly Dictionary<string, string> _labels;
 
-    public FanLabelStore()
-    {
-        var dir = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.ApplicationData), "Aether Control");
-        Directory.CreateDirectory(dir);
-        _path = Path.Combine(dir, "fan-labels.json");
-        _labels = Load();
-    }
+    public FanLabelStore() => _labels = JsonFile.Load<Dictionary<string, string>>(_path) ?? [];
 
     public string GetLabel(string id, string fallback) => _labels.GetValueOrDefault(id, fallback);
 
@@ -33,36 +27,6 @@ public sealed class FanLabelStore
             _labels[id] = label;
         }
 
-        Save();
-    }
-
-    private Dictionary<string, string> Load()
-    {
-        try
-        {
-            if (File.Exists(_path))
-            {
-                var json = File.ReadAllText(_path);
-                return JsonSerializer.Deserialize<Dictionary<string, string>>(json) ?? [];
-            }
-        }
-        catch
-        {
-            // Corrupt or unreadable — start fresh rather than crash the app over a label file.
-        }
-
-        return [];
-    }
-
-    private void Save()
-    {
-        try
-        {
-            File.WriteAllText(_path, JsonSerializer.Serialize(_labels));
-        }
-        catch
-        {
-            // Non-critical — labels just won't persist this session.
-        }
+        JsonFile.Save(_path, _labels);
     }
 }

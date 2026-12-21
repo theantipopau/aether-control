@@ -155,6 +155,17 @@ public sealed partial class DiagnosticsViewModel : ObservableObject
                 {
                     archive.CreateEntryFromFile(logFile, Path.Combine("logs", Path.GetFileName(logFile)));
                 }
+
+                // Crashes the global handler swallowed and Super I/O trouble live outside logs/, and
+                // they are the files a bug report needs most.
+                foreach (var name in new[] { "unhandled-exceptions.log", "superio-reopen.log", "hardware-open-failed.log" })
+                {
+                    var path = Path.Combine(Path.GetDirectoryName(_logDirectory)!, name);
+                    if (File.Exists(path))
+                    {
+                        archive.CreateEntryFromFile(path, name);
+                    }
+                }
             }
 
             StatusMessage = $"Support bundle saved to {zipPath}";

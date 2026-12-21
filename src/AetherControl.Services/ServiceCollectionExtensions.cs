@@ -68,11 +68,13 @@ public static class ServiceCollectionExtensions
         // would both double-drive the Super I/O chip and hand every channel back to BIOS when a
         // page's ViewModel is disposed on navigation away. The generic host disposes it at
         // shutdown (which resets channels to automatic, like process exit does).
+        services.AddSingleton<FanCurveSettingsStore>();
         services.AddSingleton<FanCurveController>();
 
         services.AddSingleton<OpenRgbService>();
         services.AddSingleton<CorsairHidDirectService>();
         services.AddSingleton<AsusAuraUsbService>();
+        services.AddSingleton<LightingSettingsStore>();
         services.AddSingleton<IRgbService, CompositeRgbService>();
         services.AddSingleton<IFirmwareDriverService, FirmwareDriverService>();
         services.AddSingleton<IPeripheralDetectionService, PeripheralDetectionService>();

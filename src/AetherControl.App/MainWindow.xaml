@@ -35,6 +35,12 @@
                     <MenuFlyoutItem Text="Run Optimisation" Command="{x:Bind RunOptimisationCommand}" />
                     <MenuFlyoutItem Text="RGB Control" Command="{x:Bind OpenRgbCommand}" />
                     <MenuFlyoutItem Text="Driver Check" Command="{x:Bind OpenFirmwareCommand}" />
+                    <MenuFlyoutSubItem Text="Fan curve">
+                        <MenuFlyoutItem Text="Silent" Command="{x:Bind StartFanCurveCommand}" CommandParameter="Silent" />
+                        <MenuFlyoutItem Text="Balanced" Command="{x:Bind StartFanCurveCommand}" CommandParameter="Balanced" />
+                        <MenuFlyoutItem Text="Performance" Command="{x:Bind StartFanCurveCommand}" CommandParameter="Performance" />
+                        <MenuFlyoutItem Text="Custom" Command="{x:Bind StartFanCurveCommand}" CommandParameter="Custom" />
+                    </MenuFlyoutSubItem>
                     <MenuFlyoutItem Text="Reset fans to BIOS control" Command="{x:Bind ResetFansCommand}"
                                         ToolTipService.ToolTip="Stops any curve or manual control on every channel" />
                     <MenuFlyoutItem Text="Settings" Command="{x:Bind OpenSettingsCommand}" />

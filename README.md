@@ -89,24 +89,32 @@ buttons never clip at the smallest preset.
   before/after/freed/trimmed result. Never terminates or interferes with any
   process.
 - **Storage Cleaner** — scans real on-disk sizes per location before
-  touching anything; you pick what to clear, not a blind "clean everything."
+  touching anything; you pick what to clear, and it lists the choice and asks
+  before deleting.
 - **Startup Manager** — publisher, launch location, and impact per entry
   (not just a name and a toggle), with an at-a-glance high-impact count.
 - **Fan Control** — reads *and writes* motherboard PWM fan headers directly
   via LibreHardwareMonitor, with a 20% safety floor and automatic revert to
-  BIOS control on exit. Preset curves follow either CPU package or GPU core
-  temperature, so case fans can ramp with the graphics card during games.
+  BIOS control on exit. Three preset curves plus **your own custom curve** (one
+  slider per temperature) follow the CPU, the GPU or whichever is hottest, so
+  case fans can ramp with the graphics card during games. The running curve
+  resumes at the next start, can be switched from the tray or Ctrl+K, and hands
+  the fans back to the BIOS if its temperature reading is missing for 30 seconds.
   Warns you if vendor fan software is fighting for the same ports instead of
   failing silently.
-- **Gaming Profile** — Game Mode + High Performance power plan, fully
-  reversible.
+- **Gaming Profile** — Game Mode + High Performance power plan. Turning it off
+  restores the plan and Game Mode setting you had before.
 - **Game Profiles** — track a game's executable; Gaming Profile applies the
   moment it launches and reverts once every tracked game has closed.
 
 ### RGB Control
-Corsair keyboards and mice are controlled **directly over USB** — no iCUE,
-no OpenRGB, nothing to install. Everything else routes through OpenRGB's SDK
-server if it's running. Peripheral *detection* (what's plugged in, by vendor)
+Corsair keyboards and mice and the ASUS Aura motherboard controller are driven
+**directly over USB** — no iCUE, no Armoury Crate, no OpenRGB, nothing to
+install. (Aura colour changes are not yet confirmed on real hardware.)
+Everything else routes through OpenRGB's SDK server if it's running. An **All
+devices** card sends one colour or effect to everything, one brightness slider
+covers every device, and an opt-in switch re-sends your last lighting when the
+app starts. Peripheral *detection* (what's plugged in, by vendor)
 works independently of control and needs zero vendor software either.
 
 ### Device Utilities & Firmware Centre
@@ -122,16 +130,19 @@ review and install through Windows.
 
 ### Alerts & Tray
 Windows toast notifications when CPU/GPU temperature crosses a threshold you
-set, with hysteresis so it doesn't spam you sitting right at the line. Every
+set, with hysteresis so it doesn't spam you sitting right at the line, and when
+a case fan that was spinning stops. Every
 fired alert is also recorded in a session alert log — the Overview hero shows
 the latest one (age-gated, so a spike an hour ago can't read as a current
 warning) — and Settings has a one-click **Send test notification** that runs
 the exact same toast → log → hero path without heating the CPU. The tray
-icon's tooltip shows live metrics on hover — configurable in Settings.
+icon's tooltip shows live metrics on hover — configurable in Settings — and its
+menu switches fan curves.
 
 ### History
-Last 24 hours, 7 days and 30 days of every tracked metric, charted in hourly
-or daily points. Samples are recorded on a 60-second cadence with configurable
+Last 24 hours, 7 days and 30 days of 15 metrics, charted in hourly or daily
+points with value and time labels. **Export CSV** saves every recorded sample in
+the range. Samples are recorded on a 60-second cadence with configurable
 retention. Missing sensors are skipped, not stored as zero, so a gap never
 looks like a real reading — the chart breaks its line at the gap.
 
@@ -139,7 +150,7 @@ looks like a real reading — the chart breaks its line at the gap.
 A capability report (app and loaded library versions, OS, whether the process
 is really elevated, detected hardware, live sensor counts), plus one-click
 export of a support zip — capability report, latest hardware snapshot and the
-last three days of logs — so a bug report carries its own evidence. The About
+last three days of logs, plus the crash and motherboard-sensor logs — so a bug report carries its own evidence. The About
 panel shows version + commit and does a check-only update check against GitHub
 releases (opt-in at startup, never auto-installs).
 
@@ -227,8 +238,9 @@ which builds the installer and portable zip into a draft GitHub release.
 - **SQLite** (`Microsoft.Data.Sqlite`, WAL mode) for settings, tray
   preferences, portrait layouts, sensor history, RGB presets, startup
   overrides, and the optimisation run log — plus small standalone JSON
-  stores (fan labels, alert thresholds, game profiles) for state that
-  doesn't need a relational shape.
+  stores (fan labels, fan curves, lighting, alert thresholds, game profiles)
+  for state that doesn't need a relational shape. They share one helper that
+  writes atomically and sets a damaged file aside instead of losing it.
 - **One safe hardware session, with self-healing reads.** LibreHardwareMonitor
   doesn't support multiple concurrent `Computer` instances safely, so exactly
   one service owns it — fan RPM is read from that same session, not a second
@@ -333,11 +345,13 @@ guessed at. Highlights of where things stand:
 - Portrait Mode — a real, complete port of the reference app's layout, not a
   stub, with working drag-to-monitor and fill-to-screen
 - Optimisation Centre: memory optimisation, Storage Cleaner, Startup
-  Manager, Fan Control (read *and* write), Gaming Profile, Game Profiles
-- RGB Control: direct-HID Corsair control (no extra software) + OpenRGB for
-  everything else, merged behind one interface
+  Manager, Fan Control (read *and* write, custom curves), Gaming Profile, Game
+  Profiles
+- RGB Control: direct-HID Corsair and ASUS Aura control (no extra software) +
+  OpenRGB for everything else, merged behind one interface
 - Peripheral detection by USB vendor ID, zero vendor software required
-- Temperature alerts (Windows toast, configurable thresholds, hysteresis)
+- Temperature and fan-stop alerts (Windows toast, configurable thresholds,
+  hysteresis)
 - Tray icon live metrics on hover
 - Accent colour theming (gauges, cards, chrome all follow the chosen accent —
   seven accents including Rose and Teal)

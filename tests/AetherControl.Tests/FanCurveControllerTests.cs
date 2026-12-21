@@ -18,7 +18,15 @@ public sealed class FanCurveControllerTests : IDisposable
 
         public bool IsConflictingVendorSoftwareRunning() => false;
         public IReadOnlyList<string> RunningConflictingSoftware() => [];
-        public IReadOnlyList<FanControlChannel> GetChannels() => Channels.ToList();
+        public bool ChannelsRead { get; private set; }
+        public Action? OnGetChannels { get; set; }
+        public IReadOnlyList<FanControlChannel> GetChannels()
+        {
+            ChannelsRead = true;
+            OnGetChannels?.Invoke();
+            return Channels.ToList();
+        }
+
 
         public void SetPercent(string channelId, int percent) => Writes.Add((channelId, percent));
         public void ResetToAutomatic(string channelId) { }
@@ -53,13 +61,22 @@ public sealed class FanCurveControllerTests : IDisposable
         new FanCurvePoint(80, 100)
     ]);
 
+    private sealed class FakeClock : TimeProvider
+    {
+        public DateTimeOffset Now { get; set; } = new(2026, 12, 21, 12, 0, 0, TimeSpan.Zero);
+        public override DateTimeOffset GetUtcNow() => Now;
+    }
+
+    private readonly string _settingsPath = Path.Combine(Path.GetTempPath(), $"aether-fan-{Guid.NewGuid():N}.json");
+    private readonly FakeClock _clock = new();
     private readonly FakeFanControl _fans = new();
     private readonly FakeMonitor _monitor = new();
     private readonly List<FanCurveController> _controllers = [];
 
     private FanCurveController Create()
     {
-        var controller = new FanCurveController(_fans, _monitor, NullLogger<FanCurveController>.Instance);
+        var controller = new FanCurveController(_fans, _monitor, NullLogger<FanCurveController>.Instance,
+            new FanCurveSettingsStore(_settingsPath), _clock);
         _controllers.Add(controller);
         return controller;
     }
@@ -70,6 +87,8 @@ public sealed class FanCurveControllerTests : IDisposable
         {
             controller.Dispose();
         }
+
+        File.Delete(_settingsPath);
     }
 
     private void AddChannel(string id = "ch1", double currentPercent = 20) =>
@@ -128,13 +147,14 @@ public sealed class FanCurveControllerTests : IDisposable
     [Fact]
     public void SubStepWobble_DoesNotRewrite()
     {
-        AddChannel(currentPercent: 58);
+        AddChannel();
         var controller = Create();
         controller.Start(TestCurve());
 
-        _monitor.Publish(60); // target 60 vs live 58 — inside the 5pp gate
+        _monitor.Publish(60); // 60 %
+        _monitor.Publish(61); // 62 % — inside the 5pp gate
 
-        Assert.Empty(_fans.Writes);
+        Assert.Equal([("ch1", 60)], _fans.Writes);
     }
 
     [Fact]
@@ -147,6 +167,113 @@ public sealed class FanCurveControllerTests : IDisposable
         _monitor.Publish(0);
 
         Assert.Empty(_fans.Writes);
+    }
+
+    [Fact]
+    public void FirstTick_TakesTheChannelOver_EvenWhenBiosIsAlreadyClose()
+    {
+        // Within the gate of the target, but the BIOS owns it and can move it at any time.
+        AddChannel(currentPercent: 58);
+        Create().Start(TestCurve());
+
+        _monitor.Publish(60);
+
+        Assert.Equal([("ch1", 60)], _fans.Writes);
+    }
+
+    [Fact]
+    public void Endpoints_AreReached_FromInsideTheGate()
+    {
+        AddChannel();
+        Create().Start(TestCurve());
+
+        _monitor.Publish(78); // 96 %
+        _monitor.Publish(80); // 100 %, only 4 points away
+        _monitor.Publish(41); // 22 %
+        _monitor.Publish(40); // 20 %
+
+        Assert.Equal([96, 100, 22, 20], _fans.Writes.Select(x => x.Percent));
+    }
+
+    [Fact]
+    public void HottestSource_FollowsWhicheverIsHotter()
+    {
+        AddChannel();
+        Create().Start(TestCurve(), FanCurveSource.Hottest);
+
+        _monitor.Publish(50, 70);
+        _monitor.Publish(80, 60);
+
+        Assert.Equal([80, 100], _fans.Writes.Select(x => x.Percent));
+    }
+
+    [Fact]
+    public void LostReading_HandsFansToBios_ThenResumes()
+    {
+        AddChannel();
+        var controller = Create();
+        controller.Start(TestCurve());
+        _monitor.Publish(60);
+
+        _monitor.Publish(0);
+        _clock.Now += FanCurveController.FailsafeDelay - TimeSpan.FromSeconds(1);
+        _monitor.Publish(0);
+        Assert.Equal(0, _fans.ResetAllCount); // a short dropout changes nothing
+
+        _clock.Now += TimeSpan.FromSeconds(1);
+        _monitor.Publish(0);
+        _monitor.Publish(0);
+        Assert.Equal(1, _fans.ResetAllCount); // once, not on every poll
+        Assert.True(controller.IsFailsafeActive);
+
+        _monitor.Publish(60);
+        Assert.False(controller.IsFailsafeActive);
+        Assert.Equal([("ch1", 60), ("ch1", 60)], _fans.Writes); // taken back from the BIOS
+    }
+
+    [Fact]
+    public void RunningCurve_ResumesNextLaunch_ButAStoppedOneDoesNot()
+    {
+        AddChannel();
+        var first = Create();
+        first.Start(FanCurvePresets.Silent, FanCurveSource.Gpu);
+        first.Dispose(); // app exit, not a user stop
+
+        var second = Create();
+        second.Resume();
+        Assert.Equal("Silent", second.ActiveCurve?.Name);
+        Assert.Equal(FanCurveSource.Gpu, second.ActiveSource);
+
+        second.Stop();
+        var third = Create();
+        third.Resume();
+        Assert.Null(third.ActiveCurve);
+    }
+
+    [Fact]
+    public void Start_NeverCallsTheHardware_OnTheCallersThread()
+    {
+        // The poll thread holds the hardware lock and then wants the controller's lock; a Start
+        // that held the controller's lock while reading channels deadlocked against it.
+        AddChannel();
+        _fans.OnGetChannels = () => throw new InvalidOperationException("hardware touched");
+
+        Create().Start(TestCurve());
+
+        Assert.False(_fans.ChannelsRead);
+    }
+
+    [Fact]
+    public void CustomCurve_IsClampedToTheFloor_AndSurvivesABadFile()
+    {
+        var store = new FanCurveSettingsStore(_settingsPath);
+        store.SaveCustom([new FanCurvePoint(30, 5), new FanCurvePoint(90, 100)]);
+        Assert.Equal(20, new FanCurveSettingsStore(_settingsPath).Custom.Evaluate(30));
+
+        File.WriteAllText(_settingsPath, "{ half a file");
+        Assert.Equal(100, new FanCurveSettingsStore(_settingsPath).Custom.Evaluate(90));
+        Assert.True(File.Exists(_settingsPath + ".corrupt"));
+        File.Delete(_settingsPath + ".corrupt");
     }
 
     [Fact]

@@ -17,7 +17,7 @@ public sealed class OptimisationService(
     private const string StandbyMemoryTaskId = "memory.clear-standby";
     private const string SelectedCleanupTaskId = "cleanup.selected-locations";
 
-    private bool _gamingProfileActive;
+    public bool IsGamingProfileActive { get; private set; }
 
     public IReadOnlyList<OptimisationTaskDescriptor> GetAvailableTasks() =>
     [
@@ -74,7 +74,7 @@ public sealed class OptimisationService(
     public Task<OptimisationResult> ApplyGamingProfileAsync(bool enable, CancellationToken ct = default)
     {
         var success = enable ? gamingProfileService.Enable() : gamingProfileService.Disable();
-        _gamingProfileActive = enable && success;
+        IsGamingProfileActive = enable && success;
 
         return Task.FromResult(new OptimisationResult
         {
